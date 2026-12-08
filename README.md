@@ -1,2 +1,60 @@
-# HACKRIFT-26
-7-11 December Hackathon by SIT
+# HACKRIFT-26 — Mirrorpet (working name)
+
+7–11 December Hackathon by SIT · Theme: **AI + Code for Good**
+
+> Your pet is you. Your webcam drives its face on-device. A 30-second daily check-in learns what's normal *for you*
+> and notices when you drift lower. When you want to talk to someone, join the call **as your pet**: they see your
+> real expressions and hear your voice, but never your face. *Seen, but not seen.*
+
+## Run it
+
+```bash
+npm install
+npm run dev          # web on http://localhost:5173 + signalling server on :8787
+npm test             # unit tests (baseline + crisis filter)
+```
+
+- **Call demo on one laptop:** open two tabs → Call → same room code → one "Join as my pet", one "Join as listener".
+- **Call across two laptops on the same wifi:** `HTTPS=1 npm run dev`, open `https://<your-ip>:5173` on the 2nd laptop
+  and accept the self-signed cert (browsers only allow the webcam on https or localhost).
+- **No webcam / camera denied:** the app falls back to a mock face stream automatically. "Use mock face" forces it.
+
+## Stack (and why)
+
+TypeScript + React + Vite in the browser. Node `ws` for signalling.
+
+- MediaPipe Face Landmarker runs **in the browser** and outputs 52 blendshapes (smile, blink, jaw, brows, gaze) and head pose.
+  That is exactly our expression stream, with no model training.
+- WebRTC is native in browsers. The call sends **audio + a data channel of numbers**, with no video track.
+- Judges open a link. Nothing to install, and it works on any laptop or phone.
+- Everyone on the team can touch any file, so swarming on the call (P4) works.
+
+## Layout and owners
+
+```
+src/
+  contracts.ts           SHARED: ExpressionFrame, CheckInEntry, TrendResult, SafetyResult, CallMessage
+  storage.ts             on-device storage + deleteAllData()
+  face/       P1         useExpressionStream (webcam -> MediaPipe -> ExpressionFrame), blendshapes.ts (pure mapping)
+  pet/        P2         Pet.tsx (SVG driven by ExpressionFrame), App.tsx layout, styles.css
+  checkin/    P3         CheckIn (30s), baseline.ts (personal baseline + reasons), Timeline, mockHistory
+  call/       P4         petCall.ts (WebRTC audio + data channel, relay fallback), CallRoom.tsx
+  safety/     P5         crisisFilter.ts (+ guardedLLM), resources.ts (SG lines), ReachOut, Consent/Privacy
+server/
+  signal.js   P4         rooms of 2, relays SDP/ICE + fallback expression frames
+docs/
+  WORKSTREAMS.md         who does what, and the TODOs per person
+  PITCH_NOTES.md         verified stats + sources, framing guardrails
+```
+
+## Contracts (agreed hour 1, change only with the whole team)
+
+- **P1 → P2, P4:** `ExpressionFrame` via `face.frame` (React state) or `face.subscribe(fn)` (no re-render).
+- **P3 → UI:** `computeTrend(entries): TrendResult` with `status`, `z`, and `reasons[]` shown to the user.
+- **P5 → everything:** any LLM call goes through `guardedLLM(text, llm)`. A crisis never reaches the model.
+
+## Privacy guarantees (true in code, say them in the pitch)
+
+1. Raw video never leaves the device. There is no video track in the call.
+2. Check-ins live in localStorage only. **Privacy → Delete all my data** wipes them.
+3. The crisis filter is deterministic and local, and it runs before any AI.
