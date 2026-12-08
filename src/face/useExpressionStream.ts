@@ -6,7 +6,7 @@ import type { ExpressionFrame } from '../contracts';
 import { NEUTRAL_FRAME } from '../contracts';
 import { load, save } from '../storage';
 import {
-  applyCalibration, computeCalibration, INITIAL_AWAY, isLookingAway, NO_CALIBRATION, smooth, steadyAway, toFrame,
+  applyCalibration, computeCalibration, ExpressionFilter, INITIAL_AWAY, isLookingAway, NO_CALIBRATION, steadyAway, toFrame,
   type Calibration,
 } from './blendshapes';
 import { DEFAULT_TUNING, loadTuning, saveTuning, type FaceTuning } from './tuning';
@@ -158,13 +158,15 @@ export function useExpressionStream() {
       const liveStream = stream;
       const startedAt = performance.now();
       let autoCalibrated = calibRef.current !== NO_CALIBRATION;
-      let prev = NEUTRAL_FRAME, away = INITIAL_AWAY, raf = 0, lastTs = -1;
+      let prev = NEUTRAL_FRAME, away = INITIAL_AWAY, raf = 0, lastTs = -1, lastVideoTime = -1;
+      const filter = new ExpressionFilter();
 
       const loop = () => {
         raf = requestAnimationFrame(loop);
         const ts = performance.now();
-        if (video.readyState < 2 || ts - lastTs < 1000 / MAX_FPS) return;
-        lastTs = ts;
+        // Skip if no new camera frame yet (running the model twice on one frame wastes time), or over the fps cap.
+        if (video.readyState < 2 || video.currentTime === lastVideoTime || ts - lastTs < 1000 / MAX_FPS) return;
+        lastTs = ts; lastVideoTime = video.currentTime;
 
         const res = landmarker.detectForVideo(video, ts);
         const cats = res.faceBlendshapes?.[0]?.categories;
@@ -189,6 +191,7 @@ export function useExpressionStream() {
         }
 
         if (!cats) {
+          filter.reset();
           away = steadyAway(away, true, ts);
           prev = { ...prev, t: ts, faceFound: false, lookingAway: away.away };
           emit(prev);
@@ -200,8 +203,8 @@ export function useExpressionStream() {
         const raw = toFrame(bs, res.facialTransformationMatrixes?.[0]?.data, ts, tune);
         collectRef.current?.frames.push(raw);
 
-        const next = smooth(prev, applyCalibration(raw, calibRef.current, tune));
-        away = steadyAway(away, next.lookingAway, ts);
+        const next = filter.apply(applyCalibration(raw, calibRef.current, tune));
+        away = steadyAway(away, isLookingAway(next, tune), ts);
         prev = { ...next, lookingAway: away.away };
         emit(prev);
       };

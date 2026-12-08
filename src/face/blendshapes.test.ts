@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NEUTRAL_FRAME, type ExpressionFrame } from '../contracts';
 import {
   AWAY_AFTER_MS, BACK_AFTER_MS, INITIAL_AWAY, NO_CALIBRATION,
-  applyCalibration, computeCalibration, headAngles, isLookingAway, smooth, steadyAway, toFrame,
+  applyCalibration, computeCalibration, ExpressionFilter, headAngles, isLookingAway, lookDirection, OneEuro, steadyAway, toFrame,
 } from './blendshapes';
 import { DEFAULT_TUNING } from './tuning';
 
@@ -25,7 +25,8 @@ describe('headAngles', () => {
   });
 
   it('recovers yaw, pitch and roll from a rotation matrix', () => {
-    const a = headAngles(matrix(0.3, -0.2, 0.1));
+    const raw = { ...DEFAULT_TUNING, signYaw: 1, signPitch: 1, signRoll: 1 };
+    const a = headAngles(matrix(0.3, -0.2, 0.1), raw);
     expect(a.yaw).toBeCloseTo(0.3, 5);
     expect(a.pitch).toBeCloseTo(-0.2, 5);
     expect(a.roll).toBeCloseTo(0.1, 5);
@@ -107,11 +108,37 @@ describe('calibration', () => {
   });
 });
 
-describe('smooth', () => {
-  it('moves halfway by default but keeps blinks instant', () => {
-    const out = smooth(frame({ smile: 0 }), frame({ smile: 1, blinkL: 1 }));
-    expect(out.smile).toBeCloseTo(0.5);
-    expect(out.blinkL).toBe(1);
+describe('OneEuro', () => {
+  it('removes small jitter when holding still', () => {
+    const f = new OneEuro();
+    let out = 0;
+    for (let i = 0; i < 60; i++) out = f.filter(0.5 + (i % 2 ? 0.02 : -0.02), i * 33);
+    expect(Math.abs(out - 0.5)).toBeLessThan(0.01);
+  });
+
+  it('keeps up with a fast real movement', () => {
+    const f = new OneEuro();
+    for (let i = 0; i < 10; i++) f.filter(0, i * 33);
+    let out = 0;
+    for (let i = 10; i < 16; i++) out = f.filter(1, i * 33);
+    expect(out).toBeGreaterThan(0.85);
+  });
+});
+
+describe('ExpressionFilter', () => {
+  it('keeps blinks raw and passes no-face frames through', () => {
+    const fl = new ExpressionFilter();
+    fl.apply(frame({ t: 0, blinkL: 0 }));
+    expect(fl.apply(frame({ t: 33, blinkL: 1 })).blinkL).toBe(1);
+    const nf = { ...NEUTRAL_FRAME };
+    expect(fl.apply(nf)).toBe(nf);
+  });
+});
+
+describe('lookDirection', () => {
+  it('ignores vertical eye readings when the lids are mostly closed', () => {
+    expect(lookDirection(frame({ gazeY: -1 })).vertical).toBeLessThan(0);
+    expect(lookDirection(frame({ gazeY: -1, blinkL: 0.8, blinkR: 0.8 })).vertical).toBeCloseTo(0);
   });
 });
 

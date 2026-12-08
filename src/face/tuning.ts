@@ -18,16 +18,18 @@ export interface FaceTuning {
 }
 
 export const DEFAULT_TUNING: FaceTuning = {
-  signYaw: 1, signPitch: 1, signRoll: 1,
+  signYaw: 1, signPitch: 1,
+  signRoll: -1,    // on a real webcam, raw roll came out mirrored (tilt right showed as left)
   awaySide: 0.3,   // ~17 deg
   awayUp: 0.3,     // ~17 deg
   awayDown: 0.22,  // ~13 deg
   eyeWeightX: 0.6,
-  eyeWeightY: 0.4,
+  eyeWeightY: 0.25, // vertical eye readings are noisy; head pitch does most of the work
   eyesClosedIsAway: true,
 };
 
-const KEY = 'face-tuning';
+// Bump the version when defaults change, so old saved tuning doesn't override the fix.
+const KEY = 'face-tuning-v2';
 
 export function loadTuning(): FaceTuning {
   return { ...DEFAULT_TUNING, ...load<Partial<FaceTuning>>(KEY, {}) };
