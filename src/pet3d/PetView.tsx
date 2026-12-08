@@ -46,6 +46,10 @@ export function usePetStyle(): [PetStyle, (s: PetStyle) => void] {
 let avatarCache: AvatarConfig | null = null;
 const getAvatar = () => (avatarCache ??= loadAvatar());
 
+export function clearAvatarCache() {
+  avatarCache = null;
+}
+
 export function useAvatar(): [AvatarConfig, (a: AvatarConfig) => void] {
   const avatar = useSyncExternalStore(subscribe, getAvatar, getAvatar);
   return [avatar, (a: AvatarConfig) => { saveAvatar(a); avatarCache = a; notify(); }];

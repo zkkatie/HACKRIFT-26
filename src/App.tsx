@@ -1,6 +1,6 @@
 // P2 owns layout/screens. Each screen is owned by the workstream noted beside it.
 import { useMemo, useState } from 'react';
-import type { CheckInEntry } from './contracts';
+import type { CheckInEntry, SafetyLevel, SafetyResult } from './contracts';
 import { useExpressionStream } from './face/useExpressionStream'; // P1
 import { FaceDebug } from './face/FaceDebug';                      // P1 (?debug or press d)
 import { TrackedCues } from './face/CuePanel';
@@ -8,7 +8,7 @@ import { demoClip } from './face/demoClip';
 import { LIGHTING_HINT } from './face/lighting';                   // P1
 import { CharacterEditor } from './pet3d/CharacterEditor';
 import { SmileSoundToggle, useSmileChime } from './pet3d/smileChime';          // P1 add-on: custom characters
-import { TrackedPet, PetStyleToggle } from './pet3d/PetView';
+import { TrackedPet, PetStyleToggle, clearAvatarCache } from './pet3d/PetView';
 import { CheckIn } from './checkin/CheckIn';                        // P3
 import { Timeline, TrendCard } from './checkin/Timeline';           // P3
 import { computeTrend } from './checkin/baseline';                  // P3
@@ -16,18 +16,27 @@ import { mockHistory } from './checkin/mockHistory';                // P3
 import { CallRoom } from './call/CallRoom';                         // P4
 import { ReachOut } from './safety/ReachOut';                       // P5
 import { Consent, PrivacySettings } from './safety/Consent';        // P5
+import { giveConsent, hasConsent } from './safety/consentRecord';   // P5
+import { routeLevel } from './safety/routing';                      // P5
 import { load, save } from './storage';
 
 type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'privacy' | 'character';
 
 export function App() {
+  const [consented, setConsented] = useState(hasConsent);
+  if (!consented) return <main><Consent onAccept={() => { giveConsent(); setConsented(true); }} /></main>;
+  return <Mirrorpet onDeleted={() => setConsented(false)} />;
+}
+
+function Mirrorpet({ onDeleted }: { onDeleted: () => void }) {
   const face = useExpressionStream();
   useSmileChime(face.frames);
-  const [consented, setConsented] = useState(() => load('consent', false));
   const [screen, setScreen] = useState<Screen>('home');
-  const [crisis, setCrisis] = useState(false);
   const [entries, setEntries] = useState<CheckInEntry[]>(() => load('entries', []));
+  const [safetyFlag, setSafetyFlag] = useState<SafetyLevel>('ok');
   const trend = useMemo(() => computeTrend(entries), [entries]);
+  const level = routeLevel(safetyFlag, trend.status);
+  const suggestTalking = level !== 'ok' || trend.status === 'lower';
   const offlineDemo = demoClip;
   const showingDemo = offlineDemo !== null && face.playing === offlineDemo.id;
   const navigate = (next: Screen) => {
@@ -37,7 +46,13 @@ export function App() {
 
   const setAndSave = (e: CheckInEntry[]) => { setEntries(e); save('entries', e); };
 
-  if (!consented) return <main><Consent onAccept={() => { save('consent', true); setConsented(true); }} /></main>;
+  const finishCheckIn = (e: CheckInEntry, safety: SafetyResult) => {
+    setAndSave([...entries.filter(x => x.date !== e.date), e]);
+    setSafetyFlag(safety.level);
+    navigate(safety.level === 'crisis' ? 'reach' : 'home');
+  };
+  const helpNow = () => { setSafetyFlag('crisis'); navigate('reach'); };
+  const afterDelete = () => { face.stop(); clearAvatarCache(); onDeleted(); };
 
   const nav: [Screen, string][] = [['home', 'Pet'], ['checkin', 'Check-in'], ['timeline', 'Timeline'], ['call', 'Call'], ['character', 'Character'], ['reach', 'Reach out'], ['privacy', 'Privacy']];
 
@@ -46,6 +61,7 @@ export function App() {
       <header>
         <h1>Mirrorpet</h1>
         <nav>{nav.map(([id, label]) => <button key={id} className={screen === id ? 'on' : ''} onClick={() => navigate(id)}>{label}</button>)}</nav>
+        <button className="help-now" onClick={helpNow}>Help now</button>
       </header>
 
       {/* Hidden video element feeds the tracker. Never displayed, never sent. */}
@@ -72,7 +88,7 @@ export function App() {
           {offlineDemo && !showingDemo && <button onClick={() => face.playClip(offlineDemo)} disabled={face.recording}>Play offline demo</button>}
           {showingDemo && <TrackedCues source={face.frames} title="Demo cues" />}
           <TrendCard trend={trend} />
-          {trend.status === 'lower' || trend.status === 'much-lower'
+          {suggestTalking
             ? <button className="primary" onClick={() => navigate('reach')}>Maybe talk to someone?</button>
             : <button className="primary" onClick={() => navigate('checkin')}>Do today's check-in</button>}
         </div>
@@ -80,11 +96,7 @@ export function App() {
       {screen === 'checkin' && (
         <div className="home">
           <TrackedPet source={face.frames} size={180} />
-          <CheckIn
-            subscribe={face.subscribe}
-            onCrisis={() => { setCrisis(true); setScreen('reach'); }}
-            onDone={e => { setAndSave([...entries.filter(x => x.date !== e.date), e]); if (!crisis) setScreen('home'); }}
-          />
+          <CheckIn subscribe={face.subscribe} onDone={finishCheckIn} />
         </div>
       )}
       {screen === 'timeline' && (
@@ -95,9 +107,9 @@ export function App() {
         </>
       )}
       {screen === 'call' && <CallRoom source={face.frames} cameraStatus={face.status} />}
-      {screen === 'reach' && <ReachOut crisis={crisis} onCallAsPet={() => setScreen('call')} />}
-      {screen === 'character' && <CharacterEditor source={face.frames} onDone={() => setScreen('home')} />}
-      {screen === 'privacy' && <PrivacySettings onDeleted={() => { face.stop(); setEntries([]); setScreen('home'); setConsented(false); }} />}
+      {screen === 'reach' && <ReachOut level={level} onCallAsPet={() => navigate('call')} onSafe={() => setSafetyFlag('ok')} />}
+      {screen === 'character' && <CharacterEditor source={face.frames} onDone={() => navigate('home')} />}
+      {screen === 'privacy' && <PrivacySettings onDeleted={afterDelete} />}
     </main>
   );
 }

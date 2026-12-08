@@ -1,27 +1,101 @@
-// P5: first-run consent + privacy controls.
-import { deleteAllData } from '../storage';
+// P5: first-run consent + the Privacy screen (what leaves the device, what's stored, export, delete).
+import { useState } from 'react';
+import { deleteAllData, readAllData } from '../storage';
+import { ContactLink } from './ReachOut';
+import { PACKS, detectRegion, type Region } from './resources';
+import './safety.css';
 
 export function Consent({ onAccept }: { onAccept: () => void }) {
+  const [agreed, setAgreed] = useState(false);
+  const pack = PACKS[detectRegion()];
+  const helpline = pack.resources.find(r => r.crisis)?.contacts[0];
+
   return (
     <div className="card consent">
       <h2>Before we start</h2>
-      <ul>
-        <li>Your camera is processed <strong>on this device</strong>. Video is never uploaded or sent in calls.</li>
-        <li>In calls, people see your pet's expressions and hear your voice. They never see your face.</li>
-        <li>Check-ins stay on this device. You can delete everything at any time.</li>
-        <li>This is not a medical tool and does not diagnose anything.</li>
+      <p className="muted">Mirrorpet is built so your data stays yours. Here is exactly what that means.</p>
+      <ul className="promises">
+        <li><strong>Your camera stays on this device.</strong> Video becomes numbers (smile, blink, head tilt) right here. The video itself is never uploaded or sent in calls.</li>
+        <li><strong>Calls show your pet, not your face.</strong> The other person sees your pet's expressions. They can hear your voice when there is a direct audio connection.</li>
+        <li><strong>Check-ins stay in this browser.</strong> No account, no cloud. Delete everything at any time under Privacy.</li>
+        <li><strong>Safety checks run here too.</strong> If something you write sounds like you're in danger, we show you who to contact. Nobody is alerted behind your back.</li>
+        <li><strong>It isn't a doctor.</strong> It notices changes from your own normal. It can't diagnose anything, and it can be wrong.</li>
       </ul>
-      <button className="primary" onClick={onAccept}>I understand</button>
+      <label className="check">
+        <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} />
+        I understand, and I'm happy to start
+      </label>
+      <button className="primary" disabled={!agreed} onClick={onAccept}>Start</button>
+      <p className="small muted">
+        Need help right now? {helpline && <><ContactLink contact={helpline} /> · </>}<ContactLink contact={pack.emergency} />
+      </p>
     </div>
   );
 }
 
+const FLOWS: [string, string][] = [
+  ['Camera video', 'Never leaves. It is turned into expression numbers on this device.'],
+  ['Check-ins and notes', 'Never leave. Stored only in this browser.'],
+  ['Calls', 'Voice travels directly between callers. The call server connects the room and can relay pet expressions and appearance. It does not relay audio.'],
+  ['Safety checks', 'Run on this device. Nobody is notified automatically.'],
+];
+
+function describeItem(key: string, value: unknown): string {
+  switch (key) {
+    case 'entries': return `Check-ins: ${Array.isArray(value) ? value.length : 0} day(s)`;
+    case 'consent': return `Consent: given ${new Date((value as { at: string }).at).toLocaleDateString()}`;
+    case 'region': return `Helpline country: ${PACKS[value as Region]?.name ?? String(value)}`;
+    default: return `Setting: ${key}`;
+  }
+}
+
+function downloadJson(data: unknown, filename: string) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const link = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function PrivacySettings({ onDeleted }: { onDeleted: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const data = readAllData();
+  const keys = Object.keys(data);
+
+  const remove = () => { deleteAllData(); setConfirming(false); onDeleted(); };
+
   return (
-    <div className="card">
+    <div className="card privacy">
       <h2>Your data</h2>
-      <p>Everything is stored locally in this browser.</p>
-      <button className="danger" onClick={() => { deleteAllData(); onDeleted(); }}>Delete all my data</button>
+
+      <h3>What leaves this device</h3>
+      <dl className="flows">
+        {FLOWS.map(([what, where]) => <div key={what}><dt>{what}</dt><dd>{where}</dd></div>)}
+      </dl>
+
+      <h3>Stored in this browser</h3>
+      {keys.length
+        ? <ul>{keys.map(k => <li key={k}>{describeItem(k, data[k])}</li>)}</ul>
+        : <p className="muted">Nothing.</p>}
+
+      {confirming ? (
+        <div className="confirm" role="alertdialog" aria-labelledby="confirm-title">
+          <p id="confirm-title">
+            <strong>Delete everything?</strong> This wipes every check-in and setting from this browser.
+            It can't be undone, and we can't recover it for you, because we never had a copy.
+          </p>
+          <div className="row">
+            <button className="danger" onClick={remove}>Yes, delete everything</button>
+            <button onClick={() => setConfirming(false)}>Cancel</button>
+          </div>
+        </div>
+      ) : (
+        <div className="row">
+          <button disabled={!keys.length} onClick={() => downloadJson(readAllData(), 'mirrorpet-data.json')}>Export my data</button>
+          <button className="danger" disabled={!keys.length} onClick={() => setConfirming(true)}>Delete all my data</button>
+        </div>
+      )}
     </div>
   );
 }

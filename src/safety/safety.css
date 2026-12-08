@@ -1,0 +1,38 @@
+/* P5: safety screens. Kept apart from styles.css so P2 can restyle the app without merge conflicts. */
+
+a.btn { display: inline-flex; flex-direction: column; align-items: center; border: 1px solid #cfd8d6; background: #fff;
+  border-radius: 10px; padding: 8px 14px; color: inherit; text-decoration: none; }
+a.btn:hover { border-color: #2f7d6d; }
+a.btn.big { padding: 14px 20px; font-size: 18px; font-weight: 600; background: #2f7d6d; color: #fff; border-color: #2f7d6d; }
+a.btn.big small { font-size: 12px; font-weight: 400; opacity: .85; }
+a.btn.danger { background: #b3404a; color: #fff; border-color: #b3404a; }
+button.quiet { border: none; background: none; text-decoration: underline; color: #6a7a77; padding: 4px; }
+
+/* Crisis handoff: calm colours, big targets, nothing else competing for attention. */
+.crisis { background: #fdf1f2; border-radius: 14px; padding: 18px 20px; margin-bottom: 20px; display: grid; gap: 12px; justify-items: start; }
+.crisis h2 { margin: 0; }
+.crisis p { margin: 0; }
+.crisis-actions { display: flex; gap: 16px; flex-wrap: wrap; }
+.crisis-line { display: flex; flex-direction: column; gap: 4px; align-items: stretch; text-align: center; }
+.crisis-line a.small { color: #2f7d6d; }
+
+.reach-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.reach-head h2 { margin: 0; }
+.resources { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.resource { border: 1px solid #e4ebe9; border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; }
+.resource.suggested { border: 2px solid #2f7d6d; }
+.resource p { margin: 0; }
+.resource-head { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+
+.facts, .flows { display: grid; gap: 6px; margin: 0; }
+.facts { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); font-size: 14px; }
+.facts dt, .flows dt { font-size: 12px; color: #6a7a77; text-transform: uppercase; letter-spacing: .04em; }
+.facts dd, .flows dd { margin: 0; }
+.flows > div { padding: 8px 0; border-bottom: 1px solid #eef2f1; }
+
+.promises { padding-left: 20px; display: grid; gap: 8px; }
+.check { display: flex; gap: 8px; align-items: center; margin: 12px 0; }
+.confirm { background: #fdf1f2; border-radius: 12px; padding: 12px 14px; }
+.confirm p { margin-top: 0; }
+
+header .help-now { border-color: #b3404a; color: #b3404a; }

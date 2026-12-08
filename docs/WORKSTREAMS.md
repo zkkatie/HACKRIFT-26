@@ -40,10 +40,11 @@ Scaffold works end to end. Each person owns a folder; search `TODO(P#)` for your
 - Everyone who finishes early helps here.
 
 ## P5: Safety + routing (`src/safety/`)
-- [ ] Expand crisis/concern phrases incl. Singlish/Malay/Chinese; add negation tests
-- [ ] Fill every `TODO verify` in `resources.ts` (cost, wait) from official sources
-- [ ] Per-country resource pack structure (for the "global" story)
-- Extra: "what if the AI is wrong" slide, demo script, judge Q&A
+- [x] Expand crisis/concern phrases incl. Singlish/Malay/Chinese/Tamil; add negation tests
+- [x] Fill every `TODO verify` in `resources.ts` (cost, wait) from official sources
+- [x] Per-country resource pack structure (for the "global" story)
+- [ ] Get a native speaker to review the Malay / Chinese / Tamil phrases in `phrases.ts`
+- [x] Extra: "what if the AI is wrong" slide, demo script, judge Q&A (`docs/SAFETY.md`)
 
 ## Shared
 - Each person writes the slides for their part
