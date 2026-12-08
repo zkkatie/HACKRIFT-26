@@ -6,6 +6,7 @@ import { GestureSmoother } from './gestures';
 import { clipDuration, frameAt, makeClip, parseClip } from './clips';
 import { FaceSignalAccumulator } from './wellbeing';
 import { MouthFromVoice } from '../voice/voiceDisguise';
+import { closestFace } from './useExpressionStream';
 import { computeTrend } from '../checkin/baseline';
 import { mockHistory } from '../checkin/mockHistory';
 
@@ -134,5 +135,15 @@ describe('MouthFromVoice', () => {
     expect(v).toBe(0);
     for (let i = 0; i < 5; i++) v = m.update(0.08);
     expect(v).toBeGreaterThan(0.8);
+  });
+});
+
+describe('closestFace', () => {
+  it('follows the biggest face, so someone leaning in behind you is ignored', () => {
+    const small = [{ x: 0.1 }, { x: 0.2 }], big = [{ x: 0.4 }, { x: 0.8 }];
+    expect(closestFace([small, big])).toBe(1);
+    expect(closestFace([big, small])).toBe(0);
+    expect(closestFace([small])).toBe(0);
+    expect(closestFace(undefined)).toBe(0);
   });
 });

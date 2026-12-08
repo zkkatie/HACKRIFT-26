@@ -36,7 +36,7 @@ export async function createGestureRecognizer(wasmPath: string): Promise<Gesture
 export class GestureSmoother {
   static HOLD_MS = 250;
   static LINGER_MS = 900;
-  static MIN_SCORE = 0.6;
+  static MIN_SCORE = 0.55; // a real thumbs-up through glasses scored 0.64
   private candidate: Gesture | null = null;
   private since = 0;
   private current: Gesture | null = null;

@@ -49,7 +49,8 @@ async function createLandmarker(): Promise<{ landmarker: FaceLandmarker; info: s
         const landmarker = await FaceLandmarker.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: src.model, delegate },
           runningMode: 'VIDEO',
-          numFaces: 1,
+          // Look for 2 so that when someone leans in behind you, we can keep following YOU (the biggest face).
+          numFaces: 2,
           outputFaceBlendshapes: true,
           outputFacialTransformationMatrixes: true,
           // Slightly lower than the 0.5 defaults so tracking holds on through glasses glare and
@@ -66,6 +67,18 @@ async function createLandmarker(): Promise<{ landmarker: FaceLandmarker; info: s
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('Could not load the face model');
+}
+
+/** Index of the face nearest the camera (widest on screen). Bystanders behind the user are ignored. */
+export function closestFace(faces: { x: number }[][] | undefined): number {
+  if (!faces || faces.length < 2) return 0;
+  let best = 0, bestW = -1;
+  faces.forEach((pts, i) => {
+    let lo = 1, hi = 0;
+    for (const p of pts) { if (p.x < lo) lo = p.x; if (p.x > hi) hi = p.x; }
+    if (hi - lo > bestW) { bestW = hi - lo; best = i; }
+  });
+  return best;
 }
 
 export function useExpressionStream() {
@@ -210,7 +223,8 @@ export function useExpressionStream() {
         if (ts - lastLight > LIGHT_CHECK_MS) { lastLight = ts; setLighting(measureLighting(video)); }
 
         const res = landmarker.detectForVideo(video, ts);
-        const cats = res.faceBlendshapes?.[0]?.categories;
+        const who = closestFace(res.faceLandmarks);
+        const cats = res.faceBlendshapes?.[who]?.categories;
 
         if (gestures && tuningRef.current.gestures && frameNo % GESTURE_EVERY === 0) {
           try {
@@ -249,7 +263,7 @@ export function useExpressionStream() {
         const bs: Record<string, number> = {};
         for (const c of cats) bs[c.categoryName] = c.score;
         const tune = tuningRef.current;
-        const raw = toFrame(bs, res.facialTransformationMatrixes?.[0]?.data, ts, tune);
+        const raw = toFrame(bs, res.facialTransformationMatrixes?.[who]?.data, ts, tune);
         collectRef.current?.frames.push(raw);
 
         const next = filter.apply(applyCalibration(raw, calibRef.current, tune));
