@@ -4,8 +4,12 @@
 import { load, save } from '../storage';
 
 export interface FaceTuning {
-  /** Flip a head axis if it moves the wrong way (1 or -1). */
+  /** Flip a head axis if it moves the wrong way (1 or -1). Set automatically by the direction check. */
   signYaw: number; signPitch: number; signRoll: number;
+  /** Flip eyes-only left/right gaze (1 or -1). */
+  signGazeX: number;
+  /** Some cameras/models report left and right eye swapped. */
+  swapEyes: boolean;
   /** How far, in radians, the combined head + eye direction can go before it counts as looking away. */
   awaySide: number;   // left/right
   awayUp: number;
@@ -18,8 +22,10 @@ export interface FaceTuning {
 }
 
 export const DEFAULT_TUNING: FaceTuning = {
-  signYaw: 1, signPitch: 1,
-  signRoll: -1,    // on a real webcam, raw roll came out mirrored (tilt right showed as left)
+  // On a real laptop webcam, raw yaw and roll both came out mirrored (turn/tilt right showed as left).
+  signYaw: -1, signPitch: 1, signRoll: -1,
+  signGazeX: 1,
+  swapEyes: false,
   awaySide: 0.3,   // ~17 deg
   awayUp: 0.3,     // ~17 deg
   awayDown: 0.22,  // ~13 deg
@@ -29,7 +35,7 @@ export const DEFAULT_TUNING: FaceTuning = {
 };
 
 // Bump the version when defaults change, so old saved tuning doesn't override the fix.
-const KEY = 'face-tuning-v2';
+const KEY = 'face-tuning-v3';
 
 export function loadTuning(): FaceTuning {
   return { ...DEFAULT_TUNING, ...load<Partial<FaceTuning>>(KEY, {}) };

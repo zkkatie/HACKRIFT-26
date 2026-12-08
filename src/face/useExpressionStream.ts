@@ -26,7 +26,8 @@ const SOURCES = [
 const MAX_FPS = 30;              // plenty for a pet; keeps older laptops cool
 const CALIBRATE_MS = 1500;       // how long to record the neutral face
 const AUTO_CALIBRATE_DELAY = 800; // let the camera's exposure settle first
-const CALIBRATION_KEY = 'face-calibration';
+// v2: calibrations saved before the direction fixes are wrong, so start fresh.
+const CALIBRATION_KEY = 'face-calibration-v2';
 const MIN_CALIBRATION_FRAMES = 10; // ~1/3 of the window must actually see a face
 
 export type StreamStatus = 'idle' | 'loading' | 'live' | 'mock' | 'error';
@@ -97,8 +98,11 @@ export function useExpressionStream() {
     tuningRef.current = next;
     setTuningState(next);
     saveTuning(next);
-    if (next.signYaw !== prev.signYaw || next.signPitch !== prev.signPitch || next.signRoll !== prev.signRoll) {
+    if (next.signYaw !== prev.signYaw || next.signPitch !== prev.signPitch || next.signRoll !== prev.signRoll || next.signGazeX !== prev.signGazeX) {
+      // The old neutral pose was measured with the old directions, so it no longer applies.
       calibRef.current = NO_CALIBRATION;
+      setCalibration(null);
+      save<Calibration | null>(CALIBRATION_KEY, null);
       if (liveRef.current) calibrate();
     }
   }, [calibrate]);

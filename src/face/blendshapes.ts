@@ -49,7 +49,8 @@ export function toFrame(bs: Blendshapes, matrix: ArrayLike<number> | undefined, 
   const { yaw, pitch, roll } = headAngles(matrix, tune);
 
   // Subject's own left/right. Looking to their right = right eye "out" + left eye "in".
-  const gazeX = clamp(((g('eyeLookOutRight') + g('eyeLookInLeft')) - (g('eyeLookOutLeft') + g('eyeLookInRight'))) / 2, -1, 1);
+  const gazeX = clamp(tune.signGazeX * ((g('eyeLookOutRight') + g('eyeLookInLeft')) - (g('eyeLookOutLeft') + g('eyeLookInRight'))) / 2, -1, 1);
+  const [blinkL, blinkR] = tune.swapEyes ? [g('eyeBlinkRight'), g('eyeBlinkLeft')] : [g('eyeBlinkLeft'), g('eyeBlinkRight')];
   const gazeY = clamp(((g('eyeLookUpLeft') + g('eyeLookUpRight')) - (g('eyeLookDownLeft') + g('eyeLookDownRight'))) / 2, -1, 1);
 
   const f: ExpressionFrame = {
@@ -57,8 +58,8 @@ export function toFrame(bs: Blendshapes, matrix: ArrayLike<number> | undefined, 
     faceFound: true,
     smile: clamp((g('mouthSmileLeft') + g('mouthSmileRight')) / 2),
     mouthOpen: clamp(g('jawOpen')),
-    blinkL: clamp(g('eyeBlinkLeft')),
-    blinkR: clamp(g('eyeBlinkRight')),
+    blinkL: clamp(blinkL),
+    blinkR: clamp(blinkR),
     browUp: clamp(g('browInnerUp')),
     browDown: clamp((g('browDownLeft') + g('browDownRight')) / 2),
     gazeX, gazeY,

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ExpressionStream } from './useExpressionStream';
 import { lookDirection } from './blendshapes';
 import type { FaceTuning } from './tuning';
+import { DirectionCheck } from './DirectionCheck';
 
 const deg = (r: number) => Math.round((r * 180) / Math.PI);
 
@@ -46,11 +47,24 @@ function Flip({ label, k, face }: { label: string; k: 'signYaw' | 'signPitch' | 
   );
 }
 
+/** Mirrored preview of the camera (debug only, stays on this laptop). The pet should move like this mirror. */
+function CameraPreview({ face }: { face: ExpressionStream }) {
+  const ref = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const src = face.videoRef.current?.srcObject ?? null;
+    if (ref.current && ref.current.srcObject !== src) { ref.current.srcObject = src; ref.current.play().catch(() => {}); }
+  });
+  if (face.status !== 'live') return <p className="muted small">Start the camera to see the preview.</p>;
+  return <video ref={ref} className="fd-cam" muted playsInline />;
+}
+
 export function FaceDebug({ face }: { face: ExpressionStream }) {
   const [open, setOpen] = useState(() => new URLSearchParams(location.search).has('debug'));
   const [showTuning, setShowTuning] = useState(false);
   const [fps, setFps] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [showCam, setShowCam] = useState(false);
   const count = useRef(0);
 
   useEffect(() => {
@@ -70,7 +84,7 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
     return () => { unsub(); clearInterval(id); };
   }, [open, face.subscribe]);
 
-  if (!open) return null;
+  if (!open) return checking ? <DirectionCheck face={face} onClose={() => setChecking(false)} /> : null;
   const f = face.frame, t = face.tuning;
   const look = lookDirection(f, t);
   const copy = async () => {
@@ -85,6 +99,12 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
         <button onClick={() => setOpen(false)}>x</button>
       </div>
 
+      {checking && <DirectionCheck face={face} onClose={() => setChecking(false)} />}
+      <div className="row">
+        <button className="primary" onClick={() => setChecking(true)}>Run direction check</button>
+        <label className="fd-flip"><input type="checkbox" checked={showCam} onChange={e => setShowCam(e.target.checked)} /> show camera</label>
+      </div>
+      {showCam && <CameraPreview face={face} />}
       <div className={`fd-away ${f.lookingAway ? 'on' : ''}`}>{f.lookingAway ? 'LOOKING AWAY' : 'looking at screen'}</div>
       <Bar label="look side" value={look.side} signed lo={-t.awaySide} hi={t.awaySide} />
       <Bar label="look up/down" value={look.vertical} signed lo={-t.awayDown} hi={t.awayUp} />
@@ -102,7 +122,7 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
       <Bar label={`tilt ${deg(f.headRoll)}°`} value={f.headRoll} signed />
       <p className="muted small">
         Check: turn head to your right, yaw dot moves right. Look up, pitch right. Tilt head to your right, tilt right.
-        Wrong way? Tick its "flip" box under Tuning.
+        Wrong way? Run the direction check, or tick its "flip" box under Tuning.
       </p>
 
       <div className="row">
@@ -118,6 +138,14 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
             <Flip label="yaw" k="signYaw" face={face} />
             <Flip label="pitch" k="signPitch" face={face} />
             <Flip label="tilt" k="signRoll" face={face} />
+            <label className="fd-flip">
+              <input type="checkbox" checked={t.signGazeX === -1} onChange={e => face.setTuning({ signGazeX: e.target.checked ? -1 : 1 })} />
+              flip eyes
+            </label>
+            <label className="fd-flip">
+              <input type="checkbox" checked={t.swapEyes} onChange={e => face.setTuning({ swapEyes: e.target.checked })} />
+              swap L/R eye
+            </label>
           </div>
           <Slider label="away side" k="awaySide" min={0.1} max={0.8} face={face} />
           <Slider label="away up" k="awayUp" min={0.1} max={0.8} face={face} />
