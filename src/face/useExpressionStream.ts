@@ -1,23 +1,73 @@
 // P1: webcam -> on-device MediaPipe FaceLandmarker -> ExpressionFrame stream.
 // Falls back to a synthetic "mock" stream if the camera is denied, so P2/P4 can work without a webcam.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FaceLandmarker } from '@mediapipe/tasks-vision';
 import type { ExpressionFrame } from '../contracts';
 import { NEUTRAL_FRAME } from '../contracts';
-import { smooth, toFrame } from './blendshapes';
+import { load, save } from '../storage';
+import {
+  applyCalibration, computeCalibration, INITIAL_AWAY, NO_CALIBRATION, smooth, steadyAway, toFrame,
+  type Calibration,
+} from './blendshapes';
 
-const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+// Self-hosted first (works without venue wifi), CDN as backup. Keep the CDN version in sync with package.json.
+const BASE = import.meta.env.BASE_URL;
+const MEDIAPIPE_VERSION = '1.3.0';
+const SOURCES = [
+  { name: 'local', wasm: `${BASE}mediapipe/wasm`, model: `${BASE}mediapipe/face_landmarker.task` },
+  {
+    name: 'cdn',
+    wasm: `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`,
+    model: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+  },
+] as const;
+
+const MAX_FPS = 30;              // plenty for a pet; keeps older laptops cool
+const CALIBRATE_MS = 1500;       // how long to record the neutral face
+const AUTO_CALIBRATE_DELAY = 800; // let the camera's exposure settle first
+const CALIBRATION_KEY = 'face-calibration';
+const MIN_CALIBRATION_FRAMES = 10; // ~1/3 of the window must actually see a face
 
 export type StreamStatus = 'idle' | 'loading' | 'live' | 'mock' | 'error';
 type Listener = (f: ExpressionFrame) => void;
+
+async function createLandmarker(): Promise<{ landmarker: FaceLandmarker; info: string }> {
+  const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
+  let lastErr: unknown;
+  for (const src of SOURCES) {
+    for (const delegate of ['GPU', 'CPU'] as const) {
+      try {
+        const fileset = await FilesetResolver.forVisionTasks(src.wasm);
+        const landmarker = await FaceLandmarker.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: src.model, delegate },
+          runningMode: 'VIDEO',
+          numFaces: 1,
+          outputFaceBlendshapes: true,
+          outputFacialTransformationMatrixes: true,
+        });
+        return { landmarker, info: `${src.name} ${delegate}` };
+      } catch (e) {
+        lastErr = e;
+        console.warn(`[face] ${src.name} ${delegate} failed`, e);
+      }
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Could not load the face model');
+}
 
 export function useExpressionStream() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [frame, setFrame] = useState<ExpressionFrame>(NEUTRAL_FRAME);
   const [status, setStatus] = useState<StreamStatus>('idle');
   const [error, setError] = useState<string | null>(null);
+  const [engine, setEngine] = useState<string | null>(null);
+  const [calibrating, setCalibrating] = useState(false);
+  const [calibration, setCalibration] = useState<Calibration | null>(() => load<Calibration | null>(CALIBRATION_KEY, null));
   const listeners = useRef(new Set<Listener>());
   const stopRef = useRef<() => void>(() => {});
+  const calibRef = useRef<Calibration>(calibration ?? NO_CALIBRATION);
+  // Raw frames collected while calibrating; null when not calibrating.
+  const collectRef = useRef<{ until: number; frames: ExpressionFrame[]; auto: boolean } | null>(null);
 
   const emit = useCallback((f: ExpressionFrame) => {
     setFrame(f);
@@ -30,9 +80,21 @@ export function useExpressionStream() {
     return () => { listeners.current.delete(l); };
   }, []);
 
+  /** Record the user's neutral face for ~1.5 s. Ask them to look at the screen normally. */
+  const calibrate = useCallback((auto = false) => {
+    collectRef.current = { until: performance.now() + CALIBRATE_MS, frames: [], auto };
+    setCalibrating(true);
+  }, []);
+
+  const resetCalibration = useCallback(() => {
+    calibRef.current = NO_CALIBRATION;
+    setCalibration(null);
+    save<Calibration | null>(CALIBRATION_KEY, null);
+  }, []);
+
   const startMock = useCallback(() => {
     stopRef.current();
-    setStatus('mock');
+    setStatus('mock'); setEngine('mock');
     let raf = 0;
     const loop = () => {
       const t = performance.now(), s = t / 1000;
@@ -53,57 +115,93 @@ export function useExpressionStream() {
   const start = useCallback(async () => {
     stopRef.current();
     setStatus('loading'); setError(null);
+    // Load the model and open the camera at the same time.
+    const camPromise = navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false,
+    });
     try {
-      const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
-      const fileset = await FilesetResolver.forVisionTasks(WASM);
-      const landmarker = await FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' },
-        runningMode: 'VIDEO',
-        numFaces: 1,
-        outputFaceBlendshapes: true,
-        outputFacialTransformationMatrixes: true,
-      });
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+      const [{ landmarker, info }, stream] = await Promise.all([createLandmarker(), camPromise]);
       const video = videoRef.current ?? document.createElement('video');
       video.srcObject = stream; video.muted = true; video.playsInline = true;
       await video.play();
-      setStatus('live');
+      setStatus('live'); setEngine(info);
 
-      let prev = NEUTRAL_FRAME, raf = 0, lastTs = -1;
+      const liveStream = stream;
+      const startedAt = performance.now();
+      let autoCalibrated = calibRef.current !== NO_CALIBRATION;
+      let prev = NEUTRAL_FRAME, away = INITIAL_AWAY, raf = 0, lastTs = -1;
+
       const loop = () => {
-        const ts = performance.now();
-        if (video.readyState >= 2 && ts !== lastTs) {
-          lastTs = ts;
-          const res = landmarker.detectForVideo(video, ts);
-          const cats = res.faceBlendshapes?.[0]?.categories;
-          if (cats) {
-            const bs: Record<string, number> = {};
-            for (const c of cats) bs[c.categoryName] = c.score;
-            prev = smooth(prev, toFrame(bs, res.facialTransformationMatrixes?.[0]?.data, ts));
-          } else {
-            prev = { ...prev, t: ts, faceFound: false, lookingAway: true };
-          }
-          emit(prev);
-        }
         raf = requestAnimationFrame(loop);
+        const ts = performance.now();
+        if (video.readyState < 2 || ts - lastTs < 1000 / MAX_FPS) return;
+        lastTs = ts;
+
+        const res = landmarker.detectForVideo(video, ts);
+        const cats = res.faceBlendshapes?.[0]?.categories;
+
+        // First time a face is seen with no saved calibration, calibrate automatically.
+        if (cats && !autoCalibrated && ts - startedAt > AUTO_CALIBRATE_DELAY && !collectRef.current) {
+          autoCalibrated = true;
+          calibrate(true);
+        }
+        const col = collectRef.current;
+        if (col && ts >= col.until) {
+          collectRef.current = null;
+          setCalibrating(false);
+          if (col.frames.length >= MIN_CALIBRATION_FRAMES) {
+            const c = computeCalibration(col.frames);
+            calibRef.current = c;
+            setCalibration(c);
+            save(CALIBRATION_KEY, c);
+          } else if (col.auto) {
+            autoCalibrated = false; // face was mostly missing; try again when it's back
+          }
+        }
+
+        if (!cats) {
+          away = steadyAway(away, true, ts);
+          prev = { ...prev, t: ts, faceFound: false, lookingAway: away.away };
+          emit(prev);
+          return;
+        }
+        const bs: Record<string, number> = {};
+        for (const c of cats) bs[c.categoryName] = c.score;
+        const raw = toFrame(bs, res.facialTransformationMatrixes?.[0]?.data, ts);
+        collectRef.current?.frames.push(raw);
+
+        const next = smooth(prev, applyCalibration(raw, calibRef.current));
+        away = steadyAway(away, next.lookingAway, ts);
+        prev = { ...next, lookingAway: away.away };
+        emit(prev);
       };
       raf = requestAnimationFrame(loop);
       stopRef.current = () => {
         cancelAnimationFrame(raf);
-        stream.getTracks().forEach(tr => tr.stop());
+        liveStream.getTracks().forEach(tr => tr.stop());
         landmarker.close();
+        collectRef.current = null;
+        setCalibrating(false);
       };
     } catch (e) {
+      // Release the camera if it opened but the model (or playback) failed.
+      camPromise.then(s => s.getTracks().forEach(tr => tr.stop())).catch(() => {});
       setError(e instanceof Error ? e.message : String(e));
       startMock(); // demo never dies: fall back to the synthetic stream
     }
-  }, [emit, startMock]);
+  }, [emit, startMock, calibrate]);
 
-  const stop = useCallback(() => { stopRef.current(); stopRef.current = () => {}; setStatus('idle'); }, []);
+  const stop = useCallback(() => { stopRef.current(); stopRef.current = () => {}; setStatus('idle'); setEngine(null); }, []);
 
   useEffect(() => () => stopRef.current(), []);
 
-  return { frame, status, error, videoRef, start, startMock, stop, subscribe };
+  return {
+    frame, status, error, videoRef, start, startMock, stop, subscribe,
+    /** Which model source/delegate loaded, e.g. "local GPU". For the debug panel. */
+    engine,
+    calibrate, calibrating, calibration, resetCalibration,
+  };
 }
 
 export type ExpressionStream = ReturnType<typeof useExpressionStream>;
