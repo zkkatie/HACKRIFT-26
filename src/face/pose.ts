@@ -32,6 +32,18 @@ export async function createPoseLandmarker(wasmPath: string): Promise<PoseLandma
 // MediaPipe pose indices (the person's own left/right).
 const L_SHOULDER = 11, R_SHOULDER = 12, L_ELBOW = 13, R_ELBOW = 14, L_WRIST = 15, R_WRIST = 16;
 const SEEN = 0.6; // visibility needed to trust a point
+type Point = { x: number; y: number };
+
+export function matchGestureHand(wrist: Point, pose: NormalizedLandmark[] | undefined, faceX = 0.5): 'l' | 'r' {
+  const distance = (index: number) => {
+    const p = pose?.[index];
+    return p && p.visibility >= SEEN ? Math.hypot(wrist.x - p.x, wrist.y - p.y) : Infinity;
+  };
+  const left = distance(L_WRIST), right = distance(R_WRIST);
+  // A visible body wrist is more reliable than image side when the hands cross.
+  if (Math.min(left, right) < 0.12 && Math.abs(left - right) > 0.025) return left < right ? 'l' : 'r';
+  return wrist.x > faceX ? 'l' : 'r';
+}
 
 /**
  * Landmarks -> arm angles. The camera image isn't mirrored, so x is flipped to make the pet act like a mirror.
@@ -75,6 +87,23 @@ export class ArmSmoother {
   static ALPHA = 0.45;
   private cur: { l?: [number, number]; r?: [number, number] } = {};
   private seen = { l: -Infinity, r: -Infinity };
+  private bends: Record<'l' | 'r', { angle: number; t: number } | undefined> = { l: undefined, r: undefined };
+
+  fromLandmarks(points: NormalizedLandmark[] | undefined, aspect: number, t: number): ArmPose | undefined {
+    const pose = armsFromPose(points, aspect);
+    for (const side of ['l', 'r'] as const) {
+      const arm = pose[side];
+      if (!arm) continue;
+      const wrist = points?.[side === 'l' ? L_WRIST : R_WRIST];
+      if (wrist && wrist.visibility >= SEEN) this.bends[side] = { angle: wrap(arm[1] - arm[0]), t };
+      else if (this.bends[side]) {
+        const last = this.bends[side];
+        const remaining = 1 - Math.min(1, Math.max(0, (t - last.t - 200) / 450));
+        arm[1] = arm[0] + last.angle * remaining;
+      }
+    }
+    return this.update(pose, t);
+  }
 
   update(p: ArmPose, t: number): ArmPose | undefined {
     for (const k of ['l', 'r'] as const) {

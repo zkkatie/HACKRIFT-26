@@ -1,9 +1,8 @@
 // P1: extra face signals for the daily check-in, compared later against the user's OWN baseline.
 // These are patterns, not a diagnosis: we never label a person, we only say "more/less than your usual".
 import type { ExpressionFrame } from '../contracts';
+import { BlinkTracker } from './blinks';
 
-const BLINK_CLOSED = 0.5;  // eyelids count as "closed" above this...
-const BLINK_OPEN = 0.25;   // ...and "open again" below this (hysteresis avoids double counting)
 const HEAD_DOWN = -0.2;    // ~11 deg below the user's neutral pose
 
 export interface FaceSignals {
@@ -14,25 +13,23 @@ export interface FaceSignals {
 
 export class FaceSignalAccumulator {
   private blinks = 0;
-  private closed = false;
+  private blink = new BlinkTracker();
   private faceFrames = 0;
   private headDown = 0;
-  private firstT: number | null = null;
-  private lastT = 0;
+  private lastSeen: number | undefined;
   private visibleMs = 0;
   // Running sums for standard deviation of each expressive channel.
   private sums = { smile: [0, 0], mouthOpen: [0, 0], browUp: [0, 0], browDown: [0, 0] };
 
   add(f: ExpressionFrame): void {
-    if (this.firstT !== null && f.faceFound) this.visibleMs += Math.min(200, f.t - this.lastT);
-    this.firstT ??= f.t;
-    this.lastT = f.t;
+    if (this.blink.update(f)) this.blinks++;
+    if (this.lastSeen !== undefined && f.faceFound) {
+      const span = f.t - this.lastSeen;
+      if (span > 0 && span <= 200) this.visibleMs += span;
+    }
+    this.lastSeen = f.faceFound ? f.t : undefined;
     if (!f.faceFound) return;
     this.faceFrames++;
-
-    const lid = (f.blinkL + f.blinkR) / 2;
-    if (!this.closed && lid > BLINK_CLOSED) { this.closed = true; this.blinks++; }
-    else if (this.closed && lid < BLINK_OPEN) this.closed = false;
 
     if (f.headPitch < HEAD_DOWN) this.headDown++;
 

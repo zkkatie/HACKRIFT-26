@@ -16,7 +16,7 @@ interface Props {
   cameraStatus: StreamStatus;
 }
 
-const SEND_EVERY_MS = 33; // ~30 fps
+const SEND_EVERY_MS = 1000 / 30;
 const inCallNow = (s: CallState) => s === 'p2p' || s === 'relay';
 const cameraLabels: Record<StreamStatus, string> = {
   idle: 'Off', loading: 'Starting', live: 'On', mock: 'Mock face', replay: 'Recorded clip', error: 'Unavailable',
@@ -111,10 +111,11 @@ export function CallRoom({ source, cameraStatus }: Props) {
   // so it clearly talks even when the camera misses your mouth.
   useEffect(() => {
     if (role !== 'pet' || !['p2p', 'relay'].includes(state)) return;
-    let last = 0;
+    let nextTime = 0;
     return source.subscribe(f => {
-      if (f.t - last < SEND_EVERY_MS) return;
-      last = f.t;
+      // Keep the 30 fps budget without dropping alternate frames due to timestamp jitter.
+      if (!f.t || f.t + 3 < nextTime) return;
+      nextTime = Math.max(nextTime + SEND_EVERY_MS, f.t + SEND_EVERY_MS - 3);
       const talk = muted ? 0 : voice.current?.mouth() ?? 0;
       const frame = { ...f, mouthOpen: Math.max(f.mouthOpen, talk) };
       if (call.current?.send({ type: 'frame', frame })) shared.publish(frame);

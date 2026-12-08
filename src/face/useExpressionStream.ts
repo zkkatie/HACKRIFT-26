@@ -13,8 +13,9 @@ import {
 } from './blendshapes';
 import { DEFAULT_TUNING, loadTuning, saveTuning, type FaceTuning } from './tuning';
 import { measureLighting, type Lighting } from './lighting';
-import { createGestureRecognizer, GestureSmoother } from './gestures';
-import { ArmSmoother, armsFromPose, createPoseLandmarker, handNearFace } from './pose';
+import { createGestureRecognizer, GestureSmoother, WaveDetector } from './gestures';
+import { ArmSmoother, createPoseLandmarker, handNearFace, matchGestureHand } from './pose';
+import { watchVideoFrames } from './videoFrames';
 import { clipDuration, frameAt, loadClips, makeClip, MAX_CLIP_MS, saveClips, type Clip } from './clips';
 
 // Self-hosted first (works without venue wifi), CDN as backup. Keep the CDN version in sync with package.json.
@@ -180,12 +181,14 @@ export function useExpressionStream() {
     let gestures: GestureRecognizer | null = null;
     let pose: PoseLandmarker | null = null;
     let stopped = false;
-    let raf = 0;
+    let cancelFrames: (() => void) | undefined;
+    const trackEvents = new AbortController();
     stopRef.current = () => {
       if (stopped) return;
       stopped = true;
       liveRef.current = false;
-      cancelAnimationFrame(raf);
+      cancelFrames?.();
+      trackEvents.abort();
       stream?.getTracks().forEach(track => track.stop());
       if (video?.srcObject === stream && video) video.srcObject = null;
       model?.close();
@@ -207,6 +210,7 @@ export function useExpressionStream() {
       });
       if (stopped) { camera.getTracks().forEach(track => track.stop()); return; }
       stream = camera;
+      camera.getVideoTracks()[0]?.addEventListener('ended', () => fallback('Camera disconnected'), { signal: trackEvents.signal });
       const { landmarker, info, wasm } = await createLandmarker();
       if (stopped) { landmarker.close(); return; }
       model = landmarker;
@@ -220,6 +224,7 @@ export function useExpressionStream() {
 
       // Gestures load in the background; face tracking doesn't wait for them.
       const smoother = new GestureSmoother();
+      const wave = new WaveDetector();
       if (tuningRef.current.gestures) {
         setGestureStatus('loading');
         createGestureRecognizer(wasm)
@@ -238,17 +243,16 @@ export function useExpressionStream() {
 
       const startedAt = performance.now();
       let autoCalibrated = calibRef.current !== NO_CALIBRATION;
-      let prev = NEUTRAL_FRAME, away = INITIAL_AWAY, lastTs = -1, lastVideoTime = -1;
+      let prev = NEUTRAL_FRAME, away = INITIAL_AWAY;
       let frameNo = 0, lastLight = 0;
       let gesture: ExpressionFrame['gesture'];
+      let gestureSide: ExpressionFrame['gestureSide'];
+      let waving = false;
+      let posePoints: ReturnType<PoseLandmarker['detectForVideo']>['landmarks'][number] | undefined;
       const filter = new ExpressionFilter();
 
-      const loop = () => {
-        raf = requestAnimationFrame(loop);
-        const ts = performance.now();
-        // Skip if no new camera frame yet (running the model twice on one frame wastes time), or over the fps cap.
-        if (input.readyState < 2 || input.currentTime === lastVideoTime || ts - lastTs < 1000 / MAX_FPS) return;
-        lastTs = ts; lastVideoTime = input.currentTime; frameNo++;
+      const loop = (ts: number) => {
+        frameNo++;
 
         if (ts - lastLight > LIGHT_CHECK_MS) { lastLight = ts; setLighting(measureLighting(input)); }
 
@@ -256,6 +260,7 @@ export function useExpressionStream() {
         try { res = landmarker.detectForVideo(input, ts); }
         catch (e) { fallback(e); return; }
         const who = closestFace(res.faceLandmarks);
+        const facePoints = res.faceLandmarks[who];
         const cats = res.faceBlendshapes?.[who]?.categories;
 
         if (gestures && tuningRef.current.gestures && frameNo % GESTURE_EVERY === 0) {
@@ -263,15 +268,24 @@ export function useExpressionStream() {
             const g = gestures.recognizeForVideo(input, ts);
             const top = g.gestures?.[0]?.[0];
             gesture = smoother.update(top?.categoryName, top?.score ?? 0, ts);
+            const wrist = g.landmarks?.[0]?.[0];
+            const faceX = facePoints?.[1]?.x ?? 0.5;
+            const matches = gesture && wrist && top?.categoryName === gesture && top.score >= GestureSmoother.MIN_SCORE;
+            if (matches) gestureSide = matchGestureHand(wrist, posePoints, faceX);
+            if (!gesture) gestureSide = undefined;
+            const palm = matches && gesture === 'Open_Palm';
+            const scale = Math.max(0.08, Math.abs((facePoints?.[263]?.x ?? 0.6) - (facePoints?.[33]?.x ?? 0.4)));
+            waving = wave.update(gestureSide, palm ? (wrist.x - faceX) / scale : undefined, ts);
           } catch { /* a dropped gesture frame is fine */ }
-        } else if (!tuningRef.current.gestures) gesture = undefined;
+        } else if (!tuningRef.current.gestures) { gesture = undefined; gestureSide = undefined; waving = false; }
         // Arms: offset by one frame from gestures so the two models don't run on the same frame.
         if (pose && tuningRef.current.gestures && frameNo % POSE_EVERY === 1) {
           try {
             const p = pose.detectForVideo(input, ts);
+            posePoints = p.landmarks?.[0];
             const aspect = input.videoWidth / Math.max(1, input.videoHeight);
-            arms = armSmoother.update(armsFromPose(p.landmarks?.[0], aspect), ts);
-            handToFace = handNearFace(p.landmarks?.[0], aspect);
+            arms = armSmoother.fromLandmarks(posePoints, aspect, ts);
+            handToFace = handNearFace(posePoints, aspect);
           } catch { /* a dropped pose frame is fine */ }
         } else if (!tuningRef.current.gestures) { arms = undefined; handToFace = false; }
 
@@ -298,7 +312,7 @@ export function useExpressionStream() {
           filter.reset();
           away = steadyAway(away, true, ts);
           prev = { ...prev, t: ts, faceFound: false, mouthOpen: 0, mouthWide: 0, mouthPucker: 0,
-            lookingAway: away.away, gesture, arms, handToFace };
+            lookingAway: away.away, gesture, gestureSide, waving, arms, handToFace };
           emit(prev);
           return;
         }
@@ -306,15 +320,15 @@ export function useExpressionStream() {
         for (const c of cats) bs[c.categoryName] = c.score;
         const tune = tuningRef.current;
         const raw = toFrame(bs, res.facialTransformationMatrixes?.[who]?.data, ts, tune,
-          res.faceLandmarks[who], input.videoWidth / Math.max(1, input.videoHeight));
+          facePoints, input.videoWidth / Math.max(1, input.videoHeight));
         collectRef.current?.frames.push(raw);
 
         const next = filter.apply(applyCalibration(raw, calibRef.current, tune));
         away = steadyAway(away, isLookingAway(next, tune, gazeTrust(calibRef.current)), ts);
-        prev = { ...next, lookingAway: away.away, gesture, arms, handToFace };
+        prev = { ...next, lookingAway: away.away, gesture, gestureSide, waving, arms, handToFace };
         emit(prev);
       };
-      raf = requestAnimationFrame(loop);
+      cancelFrames = watchVideoFrames(input, MAX_FPS, loop);
     } catch (e) {
       if (!stopped) fallback(e);
     }

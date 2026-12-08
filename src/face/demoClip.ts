@@ -16,9 +16,9 @@ function demoFrame(i: number): ExpressionFrame {
     if (s < 6) return { ...frame, mouthOpen: open * 0.65, mouthWide: 0.85 };
     return { ...frame, mouthOpen: open * 0.5, mouthPucker: 0.85 };
   }
-  if (s >= 7 && s < 8.5) return { ...frame, arms: { r: [2.2, 2.6 + 0.4 * Math.sin(s * 11)] }, gesture: 'Open_Palm' };
-  if (s >= 8.5 && s < 9.5) return { ...frame, gesture: 'Thumb_Up' };
-  if (s >= 9.5 && s < 10.5) return { ...frame, gesture: 'Victory' };
+  if (s >= 7 && s < 8.5) return { ...frame, arms: { r: [2.2, 2.6 + 0.4 * Math.sin(s * 11)] }, gesture: 'Open_Palm', gestureSide: 'r', waving: true };
+  if (s >= 8.5 && s < 9.5) return { ...frame, gesture: 'Thumb_Up', gestureSide: 'l' };
+  if (s >= 9.5 && s < 10.5) return { ...frame, gesture: 'Victory', gestureSide: 'r' };
   if (s >= 10.5 && s < 12.5) return { ...frame, gazeX: 0.7, headYaw: 0.4, lookingAway: true };
   return frame;
 }

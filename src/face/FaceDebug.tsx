@@ -1,6 +1,6 @@
 // P1: live readout of the expression stream, for checking head-pose signs and tuning thresholds.
 // Open the app with ?debug in the URL, or press "d" anywhere (outside a text box) to toggle.
-import { CuePanel } from './CuePanel';
+import { TrackedCues } from './CuePanel';
 import { useEffect, useRef, useState } from 'react';
 import type { ExpressionStream } from './useExpressionStream';
 import { useExpressionFrame } from './expressionStore';
@@ -150,7 +150,7 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
       {face.status === 'live' && face.calibration && face.calibration !== NO_CALIBRATION && gazeTrust(face.calibration) < 0.7 && (
         <p className="fd-note">Eye readings are jumpy (glasses glare or low light?), so head direction counts more for you.</p>
       )}
-      <p className="muted small">gestures: {face.gestureStatus}{f.gesture ? ` (${f.gesture})` : ''}</p>
+      <p className="muted small">gestures: {face.gestureStatus}{f.gesture ? ` (${f.waving ? 'Wave' : f.gesture}${f.gestureSide ? `, ${f.gestureSide === 'l' ? 'left' : 'right'}` : ''})` : ''}</p>
       <div className={`fd-away ${f.lookingAway ? 'on' : ''}`}>{f.lookingAway ? 'LOOKING AWAY' : 'looking at screen'}</div>
       <Bar label="look side" value={look.side} signed lo={-t.awaySide} hi={t.awaySide} />
       <Bar label="look up/down" value={look.vertical} signed lo={-t.awayDown} hi={t.awayUp} />
@@ -180,7 +180,7 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
         <button onClick={() => setShowTuning(s => !s)}>{showTuning ? 'Hide tuning' : 'Tuning'}</button>
       </div>
 
-      <CuePanel frame={f} />
+      <TrackedCues source={face.frames} />
       <Clips face={face} />
 
       {showTuning && (

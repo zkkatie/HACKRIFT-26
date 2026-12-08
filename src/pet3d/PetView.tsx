@@ -91,7 +91,9 @@ export function PetView({ look, frame, ...rest }: Props) {
     <div className="pet-wrap">
       {pet}
       {/* key restarts the pop animation each time the gesture changes */}
-      {g && <span key={g} className="gesture-bubble" aria-label={g}>{GESTURE_EMOJI[g]}</span>}
+      {g && <span key={frame.waving ? 'wave' : g} className="gesture-bubble" aria-label={frame.waving ? 'Wave' : g}>
+        {g === 'Open_Palm' && frame.waving === false ? '✋' : GESTURE_EMOJI[g]}
+      </span>}
     </div>
   );
 }

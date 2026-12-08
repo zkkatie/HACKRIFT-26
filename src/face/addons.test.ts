@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { NEUTRAL_FRAME, type ExpressionFrame } from '../contracts';
 import { applyCalibration, computeCalibration, gazeTrust, isLookingAway, NO_CALIBRATION } from './blendshapes';
 import { assessLighting } from './lighting';
-import { GestureSmoother } from './gestures';
+import { GestureSmoother, WaveDetector } from './gestures';
+import { ArmSmoother, matchGestureHand } from './pose';
 import { clipDuration, frameAt, makeClip, parseClip } from './clips';
 import { demoClip } from './demoClip';
 import { CueDetector } from './cues';
@@ -68,6 +69,38 @@ describe('GestureSmoother', () => {
   });
 });
 
+describe('natural hand tracking', () => {
+  it('requires a reversal for a wave and resets when the selected hand changes', () => {
+    const wave = new WaveDetector();
+    for (const t of [0, 100, 200, 300]) expect(wave.update('l', 0.2, t)).toBe(false);
+    expect(wave.update('l', 0.45, 400)).toBe(false);
+    expect(wave.update('l', 0.19, 500)).toBe(true);
+    expect(wave.update('r', 0.43, 600)).toBe(false);
+  });
+
+  it('uses the posed wrist when the hands cross', () => {
+    const points = Array.from({ length: 17 }, () => ({ x: 0, y: 0, z: 0, visibility: 0 }));
+    points[15] = { x: 0.25, y: 0.58, z: 0, visibility: 1 };
+    points[16] = { x: 0.70, y: 0.50, z: 0, visibility: 1 };
+    expect(matchGestureHand({ x: 0.26, y: 0.57 }, points)).toBe('l');
+    expect(matchGestureHand({ x: 0.70, y: 0.50 }, points)).toBe('r');
+  });
+
+  it('holds a bent elbow through a briefly hidden wrist, then eases it straight', () => {
+    const points = Array.from({ length: 17 }, () => ({ x: 0, y: 0, z: 0, visibility: 0 }));
+    points[11] = { x: 0.6, y: 0.3, z: 0, visibility: 1 };
+    points[13] = { x: 0.6, y: 0.45, z: 0, visibility: 1 };
+    points[15] = { x: 0.75, y: 0.45, z: 0, visibility: 1 };
+    const tracker = new ArmSmoother();
+    const bent = tracker.fromLandmarks(points, 1, 0)?.l;
+    expect(bent?.[1]).toBeCloseTo(-Math.PI / 2);
+    points[15].visibility = 0;
+    expect(tracker.fromLandmarks(points, 1, 100)?.l?.[1]).toBeCloseTo(bent![1]);
+    for (const t of [300, 500, 650, 750, 850, 950]) tracker.fromLandmarks(points, 1, t);
+    expect(Math.abs(tracker.fromLandmarks(points, 1, 1050)?.l?.[1] ?? Infinity)).toBeLessThan(0.07);
+  });
+});
+
 describe('clips', () => {
   const frames = Array.from({ length: 30 }, (_, i) => frame({ t: 1000 + i * 33, smile: i / 30 }));
   const clip = makeClip(frames, 'Happy');
@@ -95,6 +128,13 @@ describe('clips', () => {
     })], 'Demo');
     expect(frameAt(parseClip(JSON.stringify(recorded))!, 0)).toMatchObject({
       mouthPucker: 0.6, mouthWide: 0.2, arms: { r: [1.2, 0.5] }, handToFace: true,
+    });
+  });
+
+  it('preserves hand side and movement in clips', () => {
+    const recorded = makeClip([frame({ gesture: 'Open_Palm', gestureSide: 'l', waving: true })], 'Wave');
+    expect(parseClip(JSON.stringify(recorded))?.frames[0]).toMatchObject({
+      gesture: 'Open_Palm', gestureSide: 'l', waving: true,
     });
   });
 

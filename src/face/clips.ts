@@ -33,6 +33,7 @@ function compact(f: ExpressionFrame, t0: number): ExpressionFrame {
     browUp: r(f.browUp), browDown: r(f.browDown), gazeX: r(f.gazeX), gazeY: r(f.gazeY),
     headYaw: r(f.headYaw), headPitch: r(f.headPitch), headRoll: r(f.headRoll),
     lookingAway: f.lookingAway, ...(f.gesture ? { gesture: f.gesture } : {}),
+    gestureSide: f.gestureSide, waving: f.waving,
     mouthPucker: f.mouthPucker === undefined ? undefined : r(f.mouthPucker),
     mouthWide: f.mouthWide === undefined ? undefined : r(f.mouthWide),
     arms: f.arms && {

@@ -4,6 +4,7 @@ import { boost, exaggerate } from './exaggerate';
 import { NEUTRAL_FRAME } from '../contracts';
 import { buildAvatar } from './avatar';
 import { buildDuck } from './duck';
+import { animate } from './rig';
 
 describe('sanitizeLook', () => {
   it('accepts the duck and every preset', () => {
@@ -46,6 +47,39 @@ describe('exaggerate', () => {
     duck.update(NEUTRAL_FRAME, target);
     expect(mouth.visible).toBe(false);
     expect(beak.rotation.x).toBe(0);
+  });
+});
+
+describe('avatar motion', () => {
+  const neutral = { ...NEUTRAL_FRAME, faceFound: true };
+
+  it('shows the thumb on the tracked side and the fingers for a one-handed peace sign', () => {
+    const avatar = buildAvatar({ ...PRESETS[0], stripes: false });
+    animate(avatar, { ...neutral, gesture: 'Thumb_Up', gestureSide: 'l', arms: { l: [-0.5, -2] } }, false, 1, 1);
+    expect(avatar.thumbL?.visible).toBe(true);
+    expect(avatar.thumbR?.visible).toBe(false);
+    expect(avatar.elbowL?.rotation.z).toBeCloseTo(-1.5);
+    animate(avatar, { ...neutral, gesture: 'Victory', gestureSide: 'l' }, false, 2, 1);
+    expect(avatar.fingersL?.map(f => f.visible)).toEqual([true, true, false, false]);
+    expect(Math.abs(avatar.armR.rotation.z)).toBeLessThan(0.5);
+  });
+
+  it('keeps a raised palm still and gives a detected wave follow-through', () => {
+    const duck = buildDuck();
+    const palm = { ...neutral, gesture: 'Open_Palm' as const, gestureSide: 'l' as const, waving: false };
+    animate(duck, palm, false, 1, 1);
+    animate(duck, palm, false, 2, 1);
+    expect(duck.wingTipL?.rotation.z).toBeCloseTo(0);
+    animate(duck, { ...palm, waving: true }, false, 3, 1);
+    expect(Math.abs(duck.wingTipL?.rotation.z ?? 0)).toBeGreaterThan(0.02);
+  });
+
+  it('keeps head motion and winks when the camera can still see someone looking away', () => {
+    const duck = buildDuck();
+    animate(duck, { ...neutral, lookingAway: true, headYaw: 0.4, blinkL: 1 }, true, 1, 1);
+    expect(duck.head.rotation.y).toBeCloseTo(0.4);
+    expect(duck.eyeL.lid?.visible).toBe(true);
+    expect(duck.eyeR.lid?.visible).toBe(false);
   });
 });
 

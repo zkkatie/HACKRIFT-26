@@ -15,6 +15,8 @@ function isFrame(value: unknown): value is ExpressionFrame {
     !units.every(k => within(f[k], 0, 1)) || !signed.every(k => within(f[k], -1, 1)) ||
     !angles.every(k => within(f[k], -2 * Math.PI, 2 * Math.PI))) return false;
   if (f.gesture !== undefined && (typeof f.gesture !== 'string' || !gestures.has(f.gesture))) return false;
+  if (f.gestureSide !== undefined && f.gestureSide !== 'l' && f.gestureSide !== 'r') return false;
+  if (f.waving !== undefined && typeof f.waving !== 'boolean') return false;
   if (f.handToFace !== undefined && typeof f.handToFace !== 'boolean') return false;
   for (const k of ['mouthPucker', 'mouthWide']) {
     if (f[k] !== undefined && !within(f[k], 0, 1)) return false;
@@ -39,6 +41,7 @@ export function readExpressionFrame(value: unknown): ExpressionFrame | undefined
     smile: f.smile, mouthOpen: f.mouthOpen, blinkL: f.blinkL, blinkR: f.blinkR, browUp: f.browUp, browDown: f.browDown,
     gazeX: f.gazeX, gazeY: f.gazeY, headYaw: f.headYaw, headPitch: f.headPitch, headRoll: f.headRoll,
     gesture: f.gesture, mouthPucker: f.mouthPucker, mouthWide: f.mouthWide, handToFace: f.handToFace,
+    gestureSide: f.gestureSide, waving: f.waving,
     arms: f.arms && { l: f.arms.l, r: f.arms.r },
   };
 }

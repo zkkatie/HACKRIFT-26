@@ -13,9 +13,19 @@ export function buildDuck(bodyColor = '#ffd84d'): Rig {
   // Body, wings, feet (they sway a little with the head but mostly stay put)
   const bodyGroup = new THREE.Group();
   bodyGroup.add(blob(body, [0.9, 0.78, 0.82], [0, -0.95, 0]));
-  const armL = blob(body, [0.22, 0.45, 0.42], [-0.86, -0.95, 0]); armL.rotation.z = 0.35;
-  const armR = blob(body, [0.22, 0.45, 0.42], [0.86, -0.95, 0]); armR.rotation.z = -0.35;
-  bodyGroup.add(armL, armR);
+  const wing = (side: number) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.72, -0.61, 0);
+    shoulder.rotation.z = side * 0.35;
+    shoulder.add(blob(body, [0.23, 0.31, 0.36], [0, -0.22, 0]));
+    const tip = new THREE.Group();
+    tip.position.set(0, -0.37, 0);
+    tip.add(blob(body, [0.17, 0.22, 0.29], [0, -0.12, 0]));
+    shoulder.add(tip);
+    bodyGroup.add(shoulder);
+    return { shoulder, tip };
+  };
+  const leftWing = wing(-1), rightWing = wing(1);
   bodyGroup.add(blob(beak, [0.22, 0.07, 0.3], [-0.32, -1.7, 0.25]), blob(beak, [0.22, 0.07, 0.3], [0.32, -1.7, 0.25]));
   root.add(bodyGroup);
 
@@ -52,7 +62,9 @@ export function buildDuck(bodyColor = '#ffd84d'): Rig {
   addShadow(root, -1.78);
 
   return {
-    root, bodyGroup, head, eyeL, eyeR, browL, browR, browY: 1.03, cheekMat, armL, armR, armRest: 0.35,
+    root, bodyGroup, head, eyeL, eyeR, browL, browR, browY: 1.03, cheekMat,
+    armL: leftWing.shoulder, armR: rightWing.shoulder, wingTipL: leftWing.tip, wingTipR: rightWing.tip,
+    armRest: 0.35, armSign: -1,
     update(f, ease) {
       // Beak follows lip shape: wider for "ee", narrower and pushed out for "oo".
       const pucker = f.mouthPucker ?? 0, wide = f.mouthWide ?? 0, open = clamp(f.mouthOpen, 0, 1);

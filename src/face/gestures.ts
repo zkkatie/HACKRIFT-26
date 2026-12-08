@@ -2,6 +2,7 @@
 // Runs on the same camera frames, a few times a second, fully on-device.
 import type { GestureRecognizer } from '@mediapipe/tasks-vision';
 import type { Gesture } from '../contracts';
+import { countSwings } from './motion';
 
 const BASE = import.meta.env.BASE_URL;
 const MODELS = [
@@ -49,5 +50,22 @@ export class GestureSmoother {
     if (g && g === this.current) this.lastSeen = t;
     if (this.current && t - this.lastSeen > GestureSmoother.LINGER_MS) this.current = null;
     return this.current ?? undefined;
+  }
+}
+
+/** An open palm becomes a wave after it moves sideways and reverses direction. */
+export class WaveDetector {
+  private side: 'l' | 'r' | undefined;
+  private positions: { t: number; x: number }[] = [];
+
+  update(side: 'l' | 'r' | undefined, relativeX: number | undefined, t: number): boolean {
+    if (side !== this.side || relativeX === undefined || t - (this.positions.at(-1)?.t ?? t) > 300) {
+      this.side = side;
+      this.positions = [];
+    }
+    if (!side || relativeX === undefined) return false;
+    this.positions.push({ t, x: relativeX });
+    this.positions = this.positions.filter(point => t - point.t <= 850);
+    return countSwings(this.positions.map(point => point.x), 0.17) > 0;
   }
 }

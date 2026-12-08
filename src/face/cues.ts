@@ -6,6 +6,10 @@
 // meaning to the humans on the call, who have the context. Everything runs on-device from the same
 // expression numbers the pet already uses; no video and no extra data.
 import type { ExpressionFrame } from '../contracts';
+import { BlinkTracker } from './blinks';
+import { countSwings } from './motion';
+
+export const EMPTY_CUES: CueSnapshot = { active: [], counts: {}, blinkRate: null };
 
 export type CueId =
   | 'nodding' | 'shaking' | 'tilt' | 'lookingAway' | 'lookingDown' | 'outOfView'
@@ -21,11 +25,11 @@ export const CUES: Record<CueId, { label: string; past: string; emoji: string }>
   lookingDown: { label: 'Looking down', past: 'looked down', emoji: '⬇️' },
   outOfView: { label: 'Out of view', past: 'left the frame', emoji: '🚪' },
   browsUp: { label: 'Brows raised', past: 'raised brows', emoji: '⤴️' },
-  browsDown: { label: 'Brows lowered', past: 'lowered brows', emoji: '⤵️' },
+  browsDown: { label: 'Brow furrowed', past: 'furrowed brows', emoji: '⤵️' },
   smiling: { label: 'Smiling', past: 'smiled', emoji: '😊' },
   lipsPursed: { label: 'Lips pursed', past: 'pursed lips', emoji: '😗' },
   talking: { label: 'Talking', past: 'talked', emoji: '💬' },
-  blinkingLots: { label: 'Blinking a lot', past: 'blinked a lot', emoji: '😣' },
+  blinkingLots: { label: 'Frequent blinks', past: 'blinked often', emoji: '👁️' },
   handToFace: { label: 'Hand at face', past: 'touched face', emoji: '🤚' },
   restless: { label: 'Moving a lot', past: 'moved a lot', emoji: '🌀' },
   still: { label: 'Very still', past: 'went very still', emoji: '🧘' },
@@ -45,6 +49,7 @@ class Hold {
   on = false;
   private since = -1;
   constructor(private onMs: number, private offMs: number) {}
+  reset() { this.on = false; this.since = -1; }
   /** Returns true when the cue has just switched on. */
   update(cond: boolean, t: number): boolean {
     if (cond === this.on) { this.since = -1; return false; }
@@ -55,63 +60,54 @@ class Hold {
   }
 }
 
-/**
- * Counts back-and-forth swings in a signal, ignoring wiggles smaller than `amp`.
- * Nodding = several swings in pitch; shaking = several swings in yaw.
- */
-export function countSwings(values: number[], amp: number): number {
-  if (values.length < 3) return 0;
-  let swings = 0, dir = 0, extreme = values[0];
-  for (const v of values) {
-    if (dir === 0) {                       // waiting for the first real movement
-      if (v - extreme >= amp) { dir = 1; extreme = v; } else if (extreme - v >= amp) { dir = -1; extreme = v; }
-    } else if (dir === 1) {                // moving up: track the peak, a big enough drop is a swing
-      if (v > extreme) extreme = v; else if (extreme - v >= amp) { swings++; dir = -1; extreme = v; }
-    } else {                               // moving down: track the trough
-      if (v < extreme) extreme = v; else if (v - extreme >= amp) { swings++; dir = 1; extreme = v; }
-    }
-  }
-  return swings;
-}
-
 const range = (xs: number[]) => (xs.length ? Math.max(...xs) - Math.min(...xs) : 0);
-const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-const std = (xs: number[]) => { const m = mean(xs); return Math.sqrt(mean(xs.map(x => (x - m) ** 2))); };
 
 export class CueDetector {
-  static WINDOW_MS = 5000;
+  static WINDOW_MS = 3000;
   private hist: ExpressionFrame[] = [];
   private holds: Record<CueId, Hold> = {
     nodding: new Hold(0, 700), shaking: new Hold(0, 700),
     tilt: new Hold(700, 300), lookingAway: new Hold(1200, 300), lookingDown: new Hold(1000, 300),
     outOfView: new Hold(1500, 300), browsUp: new Hold(300, 250), browsDown: new Hold(500, 300),
-    smiling: new Hold(400, 300), lipsPursed: new Hold(500, 300), talking: new Hold(600, 1200),
+    smiling: new Hold(400, 300), lipsPursed: new Hold(500, 300), talking: new Hold(240, 550),
     blinkingLots: new Hold(0, 3000), handToFace: new Hold(500, 400), restless: new Hold(1500, 1000),
     still: new Hold(4000, 500),
   };
   private counts: Partial<Record<CueId, number>> = {};
   private blinks: number[] = [];
-  private eyesShut = false;
-  private firstT = -1;
-
-  reset() { this.hist = []; this.counts = {}; this.blinks = []; this.firstT = -1; }
+  private blink = new BlinkTracker();
+  private visible: { end: number; ms: number }[] = [];
+  private visibleMs = 0;
+  private previous: ExpressionFrame | undefined;
+  private evaluatedAt = -Infinity;
+  private snapshot = EMPTY_CUES;
 
   update(f: ExpressionFrame): CueSnapshot {
     const t = f.t;
-    if (this.firstT < 0) this.firstT = t;
-    this.hist.push(f);
+    if (this.previous && t <= this.previous.t) return this.snapshot;
+    const delta = this.previous ? t - this.previous.t : 0;
+    if (delta > 250) Object.values(this.holds).forEach(hold => hold.reset());
+    if (f.faceFound && this.previous?.faceFound && delta <= 200) {
+      this.visible.push({ end: t, ms: delta });
+      this.visibleMs += delta;
+    } else {
+      this.hist = [];
+    }
+    this.previous = f;
+    if (this.blink.update(f)) this.blinks.push(t);
+    const cutoff = t - 20000;
+    while (this.visible.length && this.visible[0].end <= cutoff) this.visibleMs -= this.visible.shift()!.ms;
+    while (this.blinks.length && this.blinks[0] <= cutoff) this.blinks.shift();
+    if (f.faceFound) this.hist.push(f);
     while (this.hist.length && t - this.hist[0].t > CueDetector.WINDOW_MS) this.hist.shift();
-    const seen = this.hist.filter(h => h.faceFound);
-    const recent = (ms: number) => seen.filter(h => t - h.t <= ms);
+    // Preserve blink events at camera cadence. The longer motion windows can be evaluated less often.
+    if (t - this.evaluatedAt < 55) return this.snapshot;
+    this.evaluatedAt = t;
+    const recent = (ms: number) => this.hist.filter(h => t - h.t <= ms);
     const face = f.faceFound;
 
-    // Blinks: count each time both eyes go shut.
-    const shut = face && (f.blinkL + f.blinkR) / 2 > 0.5;
-    if (shut && !this.eyesShut) this.blinks.push(t);
-    this.eyesShut = shut;
-    while (this.blinks.length && t - this.blinks[0] > 20000) this.blinks.shift();
-    const span = Math.min(20000, t - this.firstT);
-    const blinkRate = span >= 10000 ? (this.blinks.length / span) * 60000 : null;
+    const shut = face && Math.min(f.blinkL, f.blinkR) > 0.45;
+    const blinkRate = face && this.visibleMs >= 10000 ? Math.round(this.blinks.length * 60000 / this.visibleMs) : null;
 
     // Head swings over the last 1.6 s. A nod is mostly up-down; a shake mostly left-right.
     const w = recent(1600);
@@ -120,41 +116,47 @@ export class CueDetector {
     const shake = countSwings(yaw, 0.06) >= 2 && range(yaw) > range(pitch) * 1.3;
 
     // Overall head movement speed (rad/s) over the last 3 s, for "moving a lot" vs "very still".
-    const m = recent(3000);
+    const m = this.hist;
     let motion = 0;
     for (let i = 1; i < m.length; i++) {
-      const dt = (m[i].t - m[i - 1].t) / 1000;
-      if (dt > 0) motion += (Math.abs(m[i].headYaw - m[i - 1].headYaw) + Math.abs(m[i].headPitch - m[i - 1].headPitch)) / dt;
+      motion += Math.abs(m[i].headYaw - m[i - 1].headYaw) + Math.abs(m[i].headPitch - m[i - 1].headPitch);
     }
-    motion = m.length > 1 ? motion / (m.length - 1) : 0;
+    const span = m.length > 1 ? (t - m[0].t) / 1000 : 0;
+    motion = span ? motion / span : 0;
 
-    const mouth = recent(1500).map(h => h.mouthOpen);
+    const mouth = recent(1000).map(h => h.mouthOpen);
+    const talking = countSwings(mouth, this.holds.talking.on ? 0.035 : 0.05) >= 2 && Math.max(0, ...mouth) > 0.075;
+    const lookingDown = face && !shut && f.headPitch < (this.holds.lookingDown.on ? -0.21 : -0.28);
     const conds: Record<CueId, boolean> = {
       nodding: face && nod,
       shaking: face && shake,
       tilt: face && Math.abs(f.headRoll) > 0.25,
-      lookingAway: face && f.lookingAway,
-      lookingDown: face && f.headPitch < -0.3,
+      lookingAway: face && !shut && f.lookingAway && !lookingDown,
+      lookingDown,
       outOfView: !face,
-      browsUp: face && f.browUp > 0.5,
-      browsDown: face && f.browDown > 0.45,
+      browsUp: face && f.browUp > (this.holds.browsUp.on ? 0.27 : 0.42) && f.browUp > f.browDown + 0.06,
+      browsDown: face && f.browDown > (this.holds.browsDown.on ? 0.25 : 0.38) && f.browDown > f.browUp + 0.06,
       smiling: face && f.smile > 0.5,
-      lipsPursed: face && (f.mouthPucker ?? 0) > 0.5 && f.mouthOpen < 0.2,
-      talking: face && std(mouth) > 0.06 && mean(mouth) > 0.06,
-      blinkingLots: blinkRate !== null && blinkRate > 35,
+      lipsPursed: face && !talking && (f.mouthPucker ?? 0) > 0.5 && f.mouthOpen < 0.12,
+      talking: face && talking,
+      blinkingLots: blinkRate !== null && blinkRate > (this.holds.blinkingLots.on ? 30 : 35),
       handToFace: !!f.handToFace,
-      restless: face && m.length > 10 && motion > 0.9,
-      still: face && m.length > 10 && motion < 0.04 && !shut,
+      restless: face && span >= 0.6 && motion > 0.9,
+      still: face && span >= 1 && motion < 0.04 && !shut,
     };
 
     const active: CueId[] = [];
+    let counted = false;
     for (const id of Object.keys(conds) as CueId[]) {
-      if (this.holds[id].update(conds[id], t)) this.counts[id] = (this.counts[id] ?? 0) + 1;
-      if (this.holds[id].on) active.push(id);
+      if (this.holds[id].update(conds[id], t)) { this.counts[id] = (this.counts[id] ?? 0) + 1; counted = true; }
+      if (this.holds[id].on && (face || id === 'outOfView' || id === 'handToFace')) active.push(id);
     }
     // A nod/shake already explains the head movement, so don't also say "moving a lot".
     const shown = active.includes('nodding') || active.includes('shaking') ? active.filter(a => a !== 'restless') : active;
-    return { active: shown, counts: { ...this.counts }, blinkRate };
+    if (counted || blinkRate !== this.snapshot.blinkRate || shown.join() !== this.snapshot.active.join()) {
+      this.snapshot = { active: shown, counts: counted ? { ...this.counts } : this.snapshot.counts, blinkRate };
+    }
+    return this.snapshot;
   }
 }
 

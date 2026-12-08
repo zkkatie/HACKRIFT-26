@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { NEUTRAL_FRAME, type ExpressionFrame } from '../contracts';
-import { countSwings, CueDetector, summariseCues } from './cues';
+import { CueDetector, summariseCues } from './cues';
+import { countSwings } from './motion';
 
 const base: ExpressionFrame = { ...NEUTRAL_FRAME, faceFound: true };
 
@@ -54,6 +55,38 @@ describe('CueDetector', () => {
     const s = run(d, 0, 12000, t => (t % 1000 < 100 ? { blinkL: 1, blinkR: 1 } : {}));
     expect(s.blinkRate).toBeGreaterThan(50);
     expect(s.active).toContain('blinkingLots');
+  });
+
+  it('ignores winks, long closures and missing face time in the blink rate', () => {
+    const d = new CueDetector();
+    expect(run(d, 0, 8000, t => ({ blinkL: t % 1000 < 100 ? 1 : 0 })).blinkRate).toBeNull();
+    expect(run(d, 8033, 4000, () => ({ faceFound: false })).blinkRate).toBeNull();
+    const s = run(d, 12066, 3800, t => t < 13200 ? ({ blinkL: 1, blinkR: 1 }) : ({}));
+    expect(s.blinkRate).toBe(0);
+  });
+
+  it('fires for repeated quiet speech motion and ignores a single open-mouth movement', () => {
+    const speech = run(new CueDetector(), 0, 1800, t => ({ mouthOpen: 0.085 + 0.06 * Math.sin(t / 55) }));
+    expect(speech.active).toContain('talking');
+    const oneMovement = run(new CueDetector(), 0, 1800, t => ({ mouthOpen: t > 250 && t < 1000 ? 0.7 : 0 }));
+    expect(oneMovement.counts.talking).toBeUndefined();
+  });
+
+  it('separates looking down from looking aside and ignores a short glance', () => {
+    const d = new CueDetector();
+    expect(run(d, 0, 750, () => ({ lookingAway: true })).counts.lookingAway).toBeUndefined();
+    const down = run(d, 800, 1600, () => ({ lookingAway: true, headPitch: -0.31 }));
+    expect(down.active).toContain('lookingDown');
+    expect(down.counts.lookingAway).toBeUndefined();
+    const aside = run(d, 2450, 1500, () => ({ lookingAway: true, headYaw: 0.4 }));
+    expect(aside.active).toContain('lookingAway');
+  });
+
+  it('keeps a raised-brow episode steady between engage and release thresholds', () => {
+    const d = new CueDetector();
+    expect(run(d, 0, 550, () => ({ browUp: 0.5 })).active).toContain('browsUp');
+    expect(run(d, 580, 600, () => ({ browUp: 0.34 })).counts.browsUp).toBe(1);
+    expect(run(d, 1200, 600, () => ({ browUp: 0.08 })).active).not.toContain('browsUp');
   });
 });
 

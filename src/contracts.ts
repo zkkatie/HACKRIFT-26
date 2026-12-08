@@ -23,6 +23,8 @@ export interface ExpressionFrame {
   headRoll: number;     // radians, + = tilted right
   lookingAway: boolean; // head or eyes clearly off-screen
   gesture?: Gesture;    // optional hand gesture (P1 add-on); absent = none. Sent over calls like the rest.
+  gestureSide?: 'l' | 'r'; // mirrored side of the recognised hand
+  waving?: boolean;     // open palm with side-to-side motion
   mouthPucker?: number; // 0..1 lips pushed forward / rounded ("oo", "o"). Optional P1 add-on.
   mouthWide?: number;   // 0..1 lips stretched sideways ("ee"). Optional P1 add-on.
   arms?: ArmPose;       // where your arms are, if the camera can see them. Optional P1 add-on.

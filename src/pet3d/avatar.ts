@@ -73,14 +73,24 @@ export function buildAvatar(a: AvatarConfig): Rig {
     const elbow = new THREE.Group();
     elbow.position.set(0, -0.36, 0);
     elbow.add(blob(shirt, [0.14, 0.2, 0.16], [0, -0.14, 0]));          // forearm (sleeve)
-    elbow.add(blob(skin, [0.12, 0.12, 0.12], [0, -0.38, 0.02]));       // hand
-    const thumb = blob(skin, [0.045, 0.09, 0.05], [side * -0.04, -0.5, 0.06]);
+    const wrist = new THREE.Group();
+    wrist.position.set(0, -0.29, 0.015);
+    wrist.add(blob(skin, [0.105, 0.11, 0.09], [0, -0.08, 0]));
+    const thumb = blob(skin, [0.043, 0.081, 0.05], [side * -0.088, -0.17, 0.035]);
     thumb.visible = false;
-    elbow.add(thumb);
+    wrist.add(thumb);
+    const fingers = [-0.066, -0.022, 0.022, 0.066].map((x, index) => {
+      const finger = blob(skin, [0.025, index === 1 ? 0.082 : 0.066, 0.039], [x * side, -0.19, 0.01]);
+      finger.rotation.z = x * side * 2;
+      finger.visible = false;
+      wrist.add(finger);
+      return finger;
+    });
+    elbow.add(wrist);
     g.add(elbow);
     g.rotation.z = side * 0.22; // hangs slightly outward
     bodyGroup.add(g);
-    return { g, elbow, thumb };
+    return { g, elbow, thumb, wrist, fingers };
   };
   const armSetL = arm(-1), armSetR = arm(1);
   const armL = armSetL.g, armR = armSetR.g;
@@ -265,6 +275,7 @@ export function buildAvatar(a: AvatarConfig): Rig {
   return {
     root, bodyGroup, head, eyeL, eyeR, browL, browR, browY: 0.95, cheekMat, armL, armR, armRest: 0.22, armSign: -1,
     elbowL: armSetL.elbow, elbowR: armSetR.elbow, thumbL: armSetL.thumb, thumbR: armSetR.thumb,
+    wristL: armSetL.wrist, wristR: armSetR.wrist, fingersL: armSetL.fingers, fingersR: armSetR.fingers,
     update(f, ease) {
       const smile = clamp(f.smile, 0, 1), open = clamp(f.mouthOpen, 0, 1);
       const pucker = clamp(f.mouthPucker ?? 0, 0, 1), wide = clamp(f.mouthWide ?? 0, 0, 1);
