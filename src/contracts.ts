@@ -26,6 +26,7 @@ export interface ExpressionFrame {
   mouthPucker?: number; // 0..1 lips pushed forward / rounded ("oo", "o"). Optional P1 add-on.
   mouthWide?: number;   // 0..1 lips stretched sideways ("ee"). Optional P1 add-on.
   arms?: ArmPose;       // where your arms are, if the camera can see them. Optional P1 add-on.
+  handToFace?: boolean; // a hand is touching or very near the face (from arm tracking). Optional P1 add-on.
 }
 
 /**

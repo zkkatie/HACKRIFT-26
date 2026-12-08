@@ -52,6 +52,17 @@ export function armsFromPose(lm: NormalizedLandmark[] | undefined, aspect: numbe
   return { r: side(R_SHOULDER, R_ELBOW, R_WRIST), l: side(L_SHOULDER, L_ELBOW, L_WRIST) };
 }
 
+/** True when a hand (wrist or fingertip) is at the face. Distances are scaled by shoulder width, so it works near or far. */
+export function handNearFace(lm: NormalizedLandmark[] | undefined, aspect: number): boolean {
+  if (!lm || lm.length < 21) return false;
+  const ok = (i: number) => (lm[i].visibility ?? 0) >= 0.5;
+  if (!ok(0) || !ok(L_SHOULDER) || !ok(R_SHOULDER)) return false;
+  const d = (a: number, b: number) => Math.hypot((lm[a].x - lm[b].x) * aspect, lm[a].y - lm[b].y);
+  const shoulders = d(L_SHOULDER, R_SHOULDER);
+  // 0 = nose; 15/16 wrists; 19/20 index fingers
+  return [15, 16, 19, 20].some(i => ok(i) && d(i, 0) < shoulders * 0.55);
+}
+
 /** Shortest signed difference between two angles. */
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 

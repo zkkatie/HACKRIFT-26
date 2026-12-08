@@ -13,7 +13,7 @@ import {
 import { DEFAULT_TUNING, loadTuning, saveTuning, type FaceTuning } from './tuning';
 import { measureLighting, type Lighting } from './lighting';
 import { createGestureRecognizer, GestureSmoother } from './gestures';
-import { ArmSmoother, armsFromPose, createPoseLandmarker } from './pose';
+import { ArmSmoother, armsFromPose, createPoseLandmarker, handNearFace } from './pose';
 import { clipDuration, frameAt, loadClips, makeClip, MAX_CLIP_MS, saveClips, type Clip } from './clips';
 
 // Self-hosted first (works without venue wifi), CDN as backup. Keep the CDN version in sync with package.json.
@@ -210,6 +210,7 @@ export function useExpressionStream() {
       let pose: PoseLandmarker | null = null;
       const armSmoother = new ArmSmoother();
       let arms: ExpressionFrame['arms'];
+      let handToFace = false;
       if (tuningRef.current.gestures) {
         createPoseLandmarker(wasm)
           .then(p => { if (stopped) p.close(); else pose = p; })
@@ -248,7 +249,9 @@ export function useExpressionStream() {
         if (pose && tuningRef.current.gestures && frameNo % POSE_EVERY === 1) {
           try {
             const p = (pose as PoseLandmarker).detectForVideo(video, ts);
-            arms = armSmoother.update(armsFromPose(p.landmarks?.[0], video.videoWidth / Math.max(1, video.videoHeight)), ts);
+            const aspect = video.videoWidth / Math.max(1, video.videoHeight);
+            arms = armSmoother.update(armsFromPose(p.landmarks?.[0], aspect), ts);
+            handToFace = handNearFace(p.landmarks?.[0], aspect);
           } catch { /* a dropped pose frame is fine */ }
         } else if (!tuningRef.current.gestures) arms = undefined;
 
@@ -274,7 +277,7 @@ export function useExpressionStream() {
         if (!cats) {
           filter.reset();
           away = steadyAway(away, true, ts);
-          prev = { ...prev, t: ts, faceFound: false, lookingAway: away.away, gesture, arms };
+          prev = { ...prev, t: ts, faceFound: false, lookingAway: away.away, gesture, arms, handToFace };
           emit(prev);
           return;
         }
@@ -286,7 +289,7 @@ export function useExpressionStream() {
 
         const next = filter.apply(applyCalibration(raw, calibRef.current, tune));
         away = steadyAway(away, isLookingAway(next, tune, gazeTrust(calibRef.current)), ts);
-        prev = { ...next, lookingAway: away.away, gesture, arms };
+        prev = { ...next, lookingAway: away.away, gesture, arms, handToFace };
         emit(prev);
       };
       raf = requestAnimationFrame(loop);

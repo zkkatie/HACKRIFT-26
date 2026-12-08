@@ -1,5 +1,6 @@
 // P1: live readout of the expression stream, for checking head-pose signs and tuning thresholds.
 // Open the app with ?debug in the URL, or press "d" anywhere (outside a text box) to toggle.
+import { CuePanel } from './CuePanel';
 import { useEffect, useRef, useState } from 'react';
 import type { ExpressionStream } from './useExpressionStream';
 import { gazeTrust, lookDirection, NO_CALIBRATION } from './blendshapes';
@@ -174,6 +175,7 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
         <button onClick={() => setShowTuning(s => !s)}>{showTuning ? 'Hide tuning' : 'Tuning'}</button>
       </div>
 
+      <CuePanel frame={face.frame} />
       <Clips face={face} />
 
       {showTuning && (

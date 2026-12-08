@@ -5,6 +5,7 @@ import { NEUTRAL_FRAME } from '../contracts';
 import { PetView as Pet, useMyLook } from '../pet3d/PetView'; // 2D, duck or custom character
 import { sanitizeLook, type PetLook } from '../pet3d/avatarConfig';
 import { startPetCall, type CallState } from './petCall';
+import { CuePanel } from '../face/CuePanel';
 import {
   createVoice, loadNoiseFilter, loadVoicePreset, saveNoiseFilter, saveVoicePreset, startVoiceTest, MAX_TEST_SECONDS, VOICE_PRESETS, type VoiceHandle, type VoicePreset,
 } from '../voice/voiceDisguise';
@@ -160,6 +161,9 @@ export function CallRoom({ myFrame, subscribe }: Props) {
           <p className="muted small">{role === 'pet' ? 'Other side' : remoteLook?.kind === 'avatar' ? remoteLook.avatar.name : 'Their pet'}</p>
         </div>
       </div>
+      {/* Cues: the listener sees the other person's cues; the pet side sees exactly what is shared about them. */}
+      {inCall && role !== 'pet' && <CuePanel frame={remote} title="Their cues" resetKey={state} />}
+      {inCall && role === 'pet' && <CuePanel frame={myFrame} title="What they can see about you" resetKey={state} />}
       <audio ref={audio} autoPlay />
     </div>
   );

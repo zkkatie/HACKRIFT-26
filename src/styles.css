@@ -88,3 +88,11 @@ input, select { padding: 8px; border-radius: 10px; border: 1px solid #cfd8d6; fo
 .ce-swatches input[type=color] { width: 30px; height: 28px; padding: 0; border: none; background: none; }
 .voice-level { display: inline-block; width: 90px; height: 8px; border-radius: 4px; background: #e3ebe9; overflow: hidden; vertical-align: middle; }
 .voice-level span { display: block; height: 100%; background: #2f8f78; transition: width 80ms linear; }
+
+/* Non-verbal cues (P1) */
+.cue-panel { margin: 8px 0; padding: 8px 10px; border-radius: 12px; background: #f3f7f6; text-align: left; }
+.cue-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cue-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; min-height: 26px; }
+.cue-chip { padding: 2px 10px; border-radius: 999px; background: #fff; border: 1px solid #c9d6d2; font-size: 13px; animation: cue-in 160ms ease-out; }
+.cue-note { font-style: italic; margin-top: 2px; }
+@keyframes cue-in { from { transform: scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
