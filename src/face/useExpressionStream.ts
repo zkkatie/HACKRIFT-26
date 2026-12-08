@@ -115,11 +115,19 @@ export function useExpressionStream() {
   const start = useCallback(async () => {
     stopRef.current();
     setStatus('loading'); setError(null);
+    // Browsers only expose the camera on https or localhost. On a plain http LAN address
+    // navigator.mediaDevices is undefined, so say that clearly instead of hanging on "loading".
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setError('Camera needs https or localhost. Open http://localhost:5173, or run with HTTPS=1 for other devices');
+      startMock();
+      return;
+    }
     // Load the model and open the camera at the same time.
     const camPromise = navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
       audio: false,
     });
+    camPromise.catch(() => {}); // handled below; avoids an "unhandled rejection" if the model fails first
     try {
       const [{ landmarker, info }, stream] = await Promise.all([createLandmarker(), camPromise]);
       const video = videoRef.current ?? document.createElement('video');
