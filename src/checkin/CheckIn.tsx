@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CheckInEntry, ExpressionFrame } from '../contracts';
 import { checkText } from '../safety/crisisFilter';
+import { FaceSignalAccumulator } from '../face/wellbeing'; // P1: blink rate, expressiveness, head-down
 
 const DURATION_S = 30;
 
@@ -17,11 +18,13 @@ export function CheckIn({ subscribe, onDone, onCrisis }: Props) {
   const [note, setNote] = useState('');
   const [left, setLeft] = useState(DURATION_S);
   const stats = useRef({ n: 0, smile: 0, away: 0 });
+  const signals = useRef(new FaceSignalAccumulator());
 
   useEffect(() => subscribe(f => {
     stats.current.n++;
     stats.current.smile += f.faceFound ? f.smile : 0;
     stats.current.away += f.lookingAway ? 1 : 0;
+    signals.current.add(f);
   }), [subscribe]);
 
   useEffect(() => {
@@ -39,6 +42,7 @@ export function CheckIn({ subscribe, onDone, onCrisis }: Props) {
       mood, energy, note: note || undefined,
       smileAvg: n ? smile / n : 0,
       lookAwayRatio: n ? away / n : 0,
+      ...(signals.current.result() ?? {}), // only if the face was visible long enough
     });
   };
 

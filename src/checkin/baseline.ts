@@ -37,6 +37,17 @@ export function computeTrend(entries: CheckInEntry[]): TrendResult {
   cmp('Energy has been', e => e.energy, true, 0.75, () => 'lower');
   cmp('You smiled', e => e.smileAvg, true, 0.1, d => `${Math.round(Math.abs(d) * 100)}% less`);
   cmp('You looked away', e => e.lookAwayRatio, false, 0.1, d => `${Math.round(Math.abs(d) * 100)}% more`);
+  // Optional face signals (P1). Only compared when both windows actually have them.
+  const cmpOpt = (label: string, pick: (e: CheckInEntry) => number | undefined, lowerIsWorse: boolean, threshold: number, word: string) => {
+    const r = recent.map(pick).filter((v): v is number => v !== undefined);
+    const b = base.map(pick).filter((v): v is number => v !== undefined);
+    if (r.length < 2 || b.length < MIN_BASELINE_DAYS) return;
+    const d = mean(r) - mean(b);
+    if (lowerIsWorse ? d <= -threshold : d >= threshold) reasons.push(`${label} ${word} than your usual`);
+  };
+  cmpOpt('Your face has been', e => e.expressiveness, true, 0.12, 'less animated');
+  cmpOpt('Your head was down', e => e.headDownRatio, false, 0.15, 'more often');
+  cmpOpt('You blinked', e => e.blinkRate, false, 8, 'noticeably more');
 
   const status = z <= -2 ? 'much-lower' : z <= -1 ? 'lower' : 'steady';
   if (status === 'steady') reasons.splice(0, reasons.length, 'Pretty close to your usual.');
