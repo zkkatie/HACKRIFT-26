@@ -40,7 +40,7 @@ export const PRESETS: AvatarConfig[] = [
     glasses: 'goggles', shirt: '#1f1f1f', stripes: true, eyes: '#3b2a20',
   },
   {
-    name: 'Curly', skin: '#8d5a3b', hair: 'curly', hairColor: '#1d1a18', facialHair: 'stubble',
+    name: 'Shri', skin: '#8d5a3b', hair: 'curly', hairColor: '#1d1a18', facialHair: 'stubble',
     glasses: 'none', shirt: '#e48a7a', stripes: false, eyes: '#2b2b2b',
   },
   {
