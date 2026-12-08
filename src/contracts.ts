@@ -23,7 +23,18 @@ export interface ExpressionFrame {
   headRoll: number;     // radians, + = tilted right
   lookingAway: boolean; // head or eyes clearly off-screen
   gesture?: Gesture;    // optional hand gesture (P1 add-on); absent = none. Sent over calls like the rest.
+  mouthPucker?: number; // 0..1 lips pushed forward / rounded ("oo", "o"). Optional P1 add-on.
+  mouthWide?: number;   // 0..1 lips stretched sideways ("ee"). Optional P1 add-on.
+  arms?: ArmPose;       // where your arms are, if the camera can see them. Optional P1 add-on.
 }
+
+/**
+ * Arm angles, mirrored like the pet (r = the arm on the right of the screen = your right arm).
+ * Each side is [upper, lower] in radians, measured on screen: 0 = pointing straight down,
+ * + = swung towards screen right, PI = straight up. lower is the forearm's own direction (not relative).
+ * A side is missing when that arm isn't visible.
+ */
+export interface ArmPose { l?: [number, number]; r?: [number, number] }
 
 /** MediaPipe Gesture Recognizer's built-in gestures (minus "None"). */
 export type Gesture = 'Thumb_Up' | 'Thumb_Down' | 'Open_Palm' | 'Closed_Fist' | 'Victory' | 'Pointing_Up' | 'ILoveYou';

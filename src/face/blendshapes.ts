@@ -62,6 +62,9 @@ export function toFrame(bs: Blendshapes, matrix: ArrayLike<number> | undefined, 
     faceFound: true,
     smile: clamp((g('mouthSmileLeft') + g('mouthSmileRight')) / 2),
     mouthOpen: clamp(g('jawOpen')),
+    // Mouth shapes for lip-sync: "oo/o" pushes the lips forward, "ee" stretches them sideways.
+    mouthPucker: clamp(Math.max(g('mouthPucker'), g('mouthFunnel') * 1.2)),
+    mouthWide: clamp((g('mouthStretchLeft') + g('mouthStretchRight')) / 2 * 1.5),
     blinkL: clamp(blinkL),
     blinkR: clamp(blinkR),
     browUp: clamp(g('browInnerUp')),
@@ -177,7 +180,7 @@ export class OneEuro {
   reset() { this.x = null; this.dx = 0; }
 }
 
-const FILTERED = ['smile', 'mouthOpen', 'browUp', 'browDown', 'gazeX', 'gazeY', 'headYaw', 'headPitch', 'headRoll'] as const;
+const FILTERED = ['smile', 'mouthOpen', 'mouthPucker', 'mouthWide', 'browUp', 'browDown', 'gazeX', 'gazeY', 'headYaw', 'headPitch', 'headRoll'] as const;
 
 /** Smooths every continuous channel of an ExpressionFrame. Blinks stay raw so they look snappy. */
 export class ExpressionFilter {
@@ -186,7 +189,10 @@ export class ExpressionFilter {
   apply(frame: ExpressionFrame): ExpressionFrame {
     if (!frame.faceFound) return frame;
     const out = { ...frame };
-    for (const k of FILTERED) out[k] = this.f[k].filter(frame[k], frame.t);
+    for (const k of FILTERED) {
+      const v = frame[k];
+      if (typeof v === 'number') out[k] = this.f[k].filter(v, frame.t);
+    }
     return out;
   }
 

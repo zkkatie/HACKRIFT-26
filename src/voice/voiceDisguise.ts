@@ -15,8 +15,8 @@ export const VOICE_PRESETS: Record<VoicePreset, { label: string; ratio: number; 
 const KEY = 'voice-preset';
 export const loadVoicePreset = () => load<VoicePreset>(KEY, 'cartoon');
 export const saveVoicePreset = (p: VoicePreset) => save(KEY, p);
-export const loadNoiseFilter = () => load<boolean>('voice-noise-filter', true);
-export const saveNoiseFilter = (on: boolean) => save('voice-noise-filter', on);
+export const loadNoiseFilter = () => load<boolean>('voice-noise-filter-v2', false); // off by default: it was muting people mid-word
+export const saveNoiseFilter = (on: boolean) => save('voice-noise-filter-v2', on);
 
 export interface VoiceHandle {
   /** The disguised audio to send to the call. */
@@ -41,8 +41,12 @@ export class MouthFromVoice {
   }
 }
 
-export async function createVoice(preset: VoicePreset): Promise<VoiceHandle> {
-  const mic = await navigator.mediaDevices.getUserMedia({
+/** raw: switch off all browser voice processing (used by the voice test, where nothing plays while recording). */
+export async function createVoice(preset: VoicePreset, opts: { raw?: boolean } = {}): Promise<VoiceHandle> {
+  const mic = await navigator.mediaDevices.getUserMedia(opts.raw ? {
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+    video: false,
+  } : {
     // Windows/Chrome noise suppression sometimes treats a pitch-shifted-sounding or soft voice as noise and
     // mutes it mid-word. It can be switched off in the call screen.
     audio: { echoCancellation: true, noiseSuppression: loadNoiseFilter(), autoGainControl: true },
@@ -91,47 +95,61 @@ export async function createVoice(preset: VoicePreset): Promise<VoiceHandle> {
   };
 }
 
-export type TestPhase = 'warming' | 'recording' | 'playing';
+export interface VoiceTest {
+  /** Stop recording now and play it back. Resolves when playback has finished. */
+  finish(): Promise<void>;
+  /** Give up without playing anything. */
+  cancel(): void;
+}
+
+export const MAX_TEST_SECONDS = 15;
 
 /**
- * Record the disguised voice for a few seconds, then play it back (no live monitoring, so no feedback).
- * Fixes for clips that cut out:
- *  - wait for the mic and audio thread to warm up before recording (the first ~0.5 s is often silent)
- *  - collect audio in small slices so the end of the clip isn't lost when recording stops
- *  - keep the mic open a moment after the countdown so the last word isn't clipped
- *  - only finish once playback has actually ended (the old version stopped tracking it early)
+ * Voice test: records your disguised voice until you tap stop (or 15 s), then plays it back.
+ * Recording uses the raw mic (no browser echo cancelling / noise filter / auto volume), because those
+ * are the usual reason a voice cuts out mid-word, and nothing is playing during recording anyway.
+ * onLevel gets 0..1 a few times a second so the screen can show a live level bar.
  */
-export async function testVoice(
-  preset: VoicePreset, seconds = 5,
-  onPhase?: (p: TestPhase, secondsLeft?: number) => void,
-): Promise<void> {
-  onPhase?.('warming');
-  const v = await createVoice(preset);
+export async function startVoiceTest(
+  preset: VoicePreset,
+  onLevel: (level: number, seconds: number) => void,
+  onAutoStop: () => void,
+): Promise<VoiceTest> {
+  const v = await createVoice(preset, { raw: true });
   const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
-  let url = '';
-  try {
-    await wait(500);
-    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(m => MediaRecorder.isTypeSupported(m));
-    const rec = new MediaRecorder(v.stream, mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : undefined);
-    const chunks: Blob[] = [];
-    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-    const done = new Promise<void>(r => (rec.onstop = () => r()));
-    rec.start(250);
-    for (let left = seconds; left > 0; left--) { onPhase?.('recording', left); await wait(1000); }
-    await wait(300); // tail
-    rec.stop();
-    await done;
-    v.stop();
-    url = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
-    const audio = new Audio(url);
-    onPhase?.('playing');
-    await new Promise<void>((resolve, reject) => {
-      audio.onended = () => resolve();
-      audio.onerror = () => reject(new Error('playback failed'));
-      audio.play().catch(reject);
-    });
-  } finally {
-    v.stop();
-    if (url) URL.revokeObjectURL(url);
-  }
+  await wait(400); // let the mic and audio thread settle
+  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(m => MediaRecorder.isTypeSupported(m));
+  const rec = new MediaRecorder(v.stream, mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : undefined);
+  const chunks: Blob[] = [];
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  const stopped = new Promise<void>(r => (rec.onstop = () => r()));
+  rec.start(250);
+  const t0 = performance.now();
+  const meter = setInterval(() => {
+    const secs = (performance.now() - t0) / 1000;
+    onLevel(v.mouth(), secs);
+    if (secs >= MAX_TEST_SECONDS) onAutoStop();
+  }, 80);
+  let done = false;
+  const end = () => { if (done) return false; done = true; clearInterval(meter); return true; };
+
+  return {
+    cancel() { if (end()) { try { rec.stop(); } catch { /* already stopped */ } v.stop(); } },
+    async finish() {
+      if (!end()) return;
+      await wait(250); // keep the tail of the last word
+      rec.stop();
+      await stopped;
+      v.stop();
+      const url = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+      try {
+        const audio = new Audio(url);
+        await new Promise<void>((resolve, reject) => {
+          audio.onended = () => resolve();
+          audio.onerror = () => reject(new Error('playback failed'));
+          audio.play().catch(reject);
+        });
+      } finally { URL.revokeObjectURL(url); }
+    },
+  };
 }

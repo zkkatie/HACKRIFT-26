@@ -6,7 +6,7 @@ import { PetView as Pet, useMyLook } from '../pet3d/PetView'; // 2D, duck or cus
 import { sanitizeLook, type PetLook } from '../pet3d/avatarConfig';
 import { startPetCall, type CallState } from './petCall';
 import {
-  createVoice, loadNoiseFilter, loadVoicePreset, saveNoiseFilter, saveVoicePreset, testVoice, VOICE_PRESETS, type VoiceHandle, type VoicePreset,
+  createVoice, loadNoiseFilter, loadVoicePreset, saveNoiseFilter, saveVoicePreset, startVoiceTest, MAX_TEST_SECONDS, VOICE_PRESETS, type VoiceHandle, type VoicePreset,
 } from '../voice/voiceDisguise';
 
 interface Props {
@@ -83,15 +83,30 @@ export function CallRoom({ myFrame, subscribe }: Props) {
   useEffect(() => { if (state === 'ended' || state === 'error') stopVoice(); }, [state]);
   useEffect(() => () => { call.current?.hangUp(); stopVoice(); }, []);
 
+  // Voice test: tap to record, tap again to hear it back.
+  const testRef = useRef<import('../voice/voiceDisguise').VoiceTest | null>(null);
+  const [level, setLevel] = useState(0);
+  const finishTest = async () => {
+    const t = testRef.current;
+    if (!t) return;
+    testRef.current = null;
+    setTesting('Playing it back...');
+    try { await t.finish(); } catch { setVoiceNote('Could not play the recording back.'); }
+    setTesting(''); setLevel(0);
+  };
   const runTest = async () => {
+    if (testRef.current) { finishTest(); return; }
+    setVoiceNote('');
     setTesting('Getting the mic ready...');
     try {
-      await testVoice(preset, 5, (p, left) => setTesting(
-        p === 'warming' ? 'Getting the mic ready...' : p === 'recording' ? `Speak now... ${left}` : 'Playing it back...'));
-      setVoiceNote('');
-    } catch { setVoiceNote('Could not use the microphone.'); }
-    setTesting('');
+      testRef.current = await startVoiceTest(preset, (lv, secs) => {
+        setLevel(lv);
+        setTesting(`Recording ${Math.floor(secs)}s, tap to hear it`);
+      }, () => { finishTest(); });
+    } catch { setVoiceNote('Could not use the microphone.'); setTesting(''); }
   };
+  useEffect(() => () => testRef.current?.cancel(), []);
+
   // Show my own pet talking too.
   const myTalk = inCallNow(state) && !muted ? voice.current?.mouth() ?? 0 : 0;
   const shownMine = myTalk > myFrame.mouthOpen ? { ...myFrame, mouthOpen: myTalk } : myFrame;
@@ -122,7 +137,14 @@ export function CallRoom({ myFrame, subscribe }: Props) {
         <select value={preset} onChange={e => choosePreset(e.target.value as VoicePreset)}>
           {(Object.keys(VOICE_PRESETS) as VoicePreset[]).map(p => <option key={p} value={p}>{VOICE_PRESETS[p].label}</option>)}
         </select>
-        {!inCall && <button onClick={runTest} disabled={!!testing}>{testing || 'Test my voice'}</button>}
+        {!inCall && (
+          <button onClick={runTest} disabled={testing === 'Playing it back...' || testing === 'Getting the mic ready...'}>
+            {testing || 'Test my voice'}
+          </button>
+        )}
+        {testRef.current && (
+          <span className="voice-level" title={`Max ${MAX_TEST_SECONDS} s`}><span style={{ width: `${Math.round(level * 100)}%` }} /></span>
+        )}
         <label className="muted small" title="Turn off if your voice cuts out mid-sentence">
           <input type="checkbox" checked={noiseFilter} disabled={inCall}
             onChange={e => { saveNoiseFilter(e.target.checked); setNoiseFilter(e.target.checked); }} /> Noise filter

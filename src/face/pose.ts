@@ -1,0 +1,82 @@
+// P1: arm tracking with MediaPipe Pose Landmarker (lite model, same package as the face tracker).
+// We only use 6 points: both shoulders, elbows and wrists. On-device, a few times a second.
+import type { NormalizedLandmark, PoseLandmarker } from '@mediapipe/tasks-vision';
+import type { ArmPose } from '../contracts';
+
+const BASE = import.meta.env.BASE_URL;
+const MODELS = [
+  `${BASE}mediapipe/pose_landmarker_lite.task`,
+  'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
+];
+
+export async function createPoseLandmarker(wasmPath: string): Promise<PoseLandmarker> {
+  const { PoseLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
+  const fileset = await FilesetResolver.forVisionTasks(wasmPath);
+  let lastErr: unknown;
+  for (const model of MODELS) {
+    for (const delegate of ['GPU', 'CPU'] as const) {
+      try {
+        return await PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: { modelAssetPath: model, delegate },
+          runningMode: 'VIDEO',
+          numPoses: 1,
+          minPoseDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+        });
+      } catch (e) { lastErr = e; }
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Could not load the pose model');
+}
+
+// MediaPipe pose indices (the person's own left/right).
+const L_SHOULDER = 11, R_SHOULDER = 12, L_ELBOW = 13, R_ELBOW = 14, L_WRIST = 15, R_WRIST = 16;
+const SEEN = 0.6; // visibility needed to trust a point
+
+/**
+ * Landmarks -> arm angles. The camera image isn't mirrored, so x is flipped to make the pet act like a mirror.
+ * aspect = video width / height (landmarks are 0..1 on both axes, so x needs stretching to get true angles).
+ */
+export function armsFromPose(lm: NormalizedLandmark[] | undefined, aspect: number): ArmPose {
+  if (!lm || lm.length < 17) return {};
+  const vis = (i: number) => (lm[i].visibility ?? 0) >= SEEN;
+  // Screen-space vector (mirrored), y pointing down. angle 0 = straight down, + = towards screen right.
+  const angle = (a: number, b: number) => Math.atan2(-(lm[b].x - lm[a].x) * aspect, lm[b].y - lm[a].y);
+  const side = (sh: number, el: number, wr: number): [number, number] | undefined => {
+    if (!vis(sh) || !vis(el)) return undefined;
+    const upper = angle(sh, el);
+    const lower = vis(wr) ? angle(el, wr) : upper;
+    return [upper, lower];
+  };
+  // Mirror: your right arm shows on the right of the screen.
+  return { r: side(R_SHOULDER, R_ELBOW, R_WRIST), l: side(L_SHOULDER, L_ELBOW, L_WRIST) };
+}
+
+/** Shortest signed difference between two angles. */
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * Smooths arm angles and holds the last pose briefly when an arm drops out for a moment,
+ * so the pet's arm doesn't snap back to its side on a single missed frame.
+ */
+export class ArmSmoother {
+  static HOLD_MS = 350;
+  static ALPHA = 0.45;
+  private cur: { l?: [number, number]; r?: [number, number] } = {};
+  private seen = { l: -Infinity, r: -Infinity };
+
+  update(p: ArmPose, t: number): ArmPose | undefined {
+    for (const k of ['l', 'r'] as const) {
+      const m = p[k], c = this.cur[k];
+      if (m) {
+        this.seen[k] = t;
+        this.cur[k] = c
+          ? [c[0] + wrap(m[0] - c[0]) * ArmSmoother.ALPHA, c[1] + wrap(m[1] - c[1]) * ArmSmoother.ALPHA]
+          : m;
+      } else if (t - this.seen[k] > ArmSmoother.HOLD_MS) {
+        this.cur[k] = undefined;
+      }
+    }
+    return this.cur.l || this.cur.r ? { l: this.cur.l, r: this.cur.r } : undefined;
+  }
+}

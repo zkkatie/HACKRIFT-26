@@ -44,3 +44,16 @@ describe('SmileTrigger', () => {
     tr.update(0.9, 2500); expect(tr.update(0.9, 2700)).toBe(true);  // later smile fires
   });
 });
+
+import { sharpenEyes } from './exaggerate';
+describe('sharpenEyes', () => {
+  it('winks close one eye fully and open the other', () => {
+    expect(sharpenEyes(0.7, 0.35)).toEqual({ blinkL: 1, blinkR: 0 });
+    const r = sharpenEyes(0.3, 0.75);
+    expect(r.blinkR).toBe(1); expect(r.blinkL).toBe(0);
+  });
+  it('blinks close both, rest stays open', () => {
+    expect(sharpenEyes(0.8, 0.7)).toEqual({ blinkL: 1, blinkR: 1 });
+    expect(sharpenEyes(0.05, 0.08)).toEqual({ blinkL: 0, blinkR: 0 });
+  });
+});

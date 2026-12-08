@@ -65,16 +65,25 @@ export function buildAvatar(a: AvatarConfig): Rig {
   bodyGroup.children[bodyGroup.children.length - 1].rotation.x = Math.PI / 2 - 0.15; // collar ring
   bodyGroup.add(blob(pants, [0.26, 0.22, 0.26], [-0.27, -1.55, 0]), blob(pants, [0.26, 0.22, 0.26], [0.27, -1.55, 0]));
   bodyGroup.add(blob(shoes, [0.24, 0.1, 0.32], [-0.28, -1.72, 0.08]), blob(shoes, [0.24, 0.1, 0.32], [0.28, -1.72, 0.08]));
+  // Arms: shoulder -> upper arm -> elbow -> forearm -> hand (+ a thumb for thumbs up)
   const arm = (side: number) => {
     const g = new THREE.Group();
-    g.position.set(side * 0.62, -0.62, 0);
-    g.add(blob(shirt, [0.17, 0.36, 0.19], [0, -0.32, 0]));
-    g.add(blob(skin, [0.12, 0.12, 0.12], [0, -0.7, 0.03]));
+    g.position.set(side * 0.6, -0.6, 0);
+    g.add(blob(shirt, [0.16, 0.24, 0.18], [0, -0.18, 0]));             // upper arm (sleeve)
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.36, 0);
+    elbow.add(blob(shirt, [0.14, 0.2, 0.16], [0, -0.14, 0]));          // forearm (sleeve)
+    elbow.add(blob(skin, [0.12, 0.12, 0.12], [0, -0.38, 0.02]));       // hand
+    const thumb = blob(skin, [0.045, 0.09, 0.05], [side * -0.04, -0.5, 0.06]);
+    thumb.visible = false;
+    elbow.add(thumb);
+    g.add(elbow);
     g.rotation.z = side * 0.22; // hangs slightly outward
     bodyGroup.add(g);
-    return g;
+    return { g, elbow, thumb };
   };
-  const armL = arm(-1), armR = arm(1);
+  const armSetL = arm(-1), armSetR = arm(1);
+  const armL = armSetL.g, armR = armSetR.g;
   root.add(bodyGroup);
 
   // ---- Head
@@ -96,13 +105,28 @@ export function buildAvatar(a: AvatarConfig): Rig {
 
   // ---- Hair
   const R = rng(7);
-  /** Smooth base layer so no scalp shows between curls. hairline: how far down the front it comes. */
-  const cap = (frontTheta: number, backTheta: number, s = 1.03) => {
-    // Full cap down to the back line, then cut the front up to the hairline with a tilt.
-    const geo = shellGeo(0, Math.PI * 2, 0, backTheta);
-    const m = blob(hair, [HEAD_S[0] * s, HEAD_S[1] * s, HEAD_S[2] * s], HEAD_C, geo);
-    m.rotation.x = -(backTheta - frontTheta); // tilt back so the front sits higher (forehead shows)
-    head.add(m);
+  /**
+   * Smooth base layer so no scalp shows. It follows the head exactly (no tilting, which used to sink the
+   * front of the cap inside the head and leave the character looking bald). The hairline is set per
+   * direction: frontTheta at the forehead, backTheta at the sides and back (angles from the top of the head).
+   */
+  const cap = (frontTheta: number, backTheta: number, s = 1.035) => {
+    const geo = shellGeo(0, Math.PI * 2, 0, 1); // unit-height band; reshaped below
+    const pos = geo.attributes.position;
+    const segs = 40, rows = 20;
+    for (let r = 0; r <= rows; r++) {
+      for (let c = 0; c <= segs; c++) {
+        const i = r * (segs + 1) + c;
+        const phi = (c / segs) * Math.PI * 2;                 // three.js: x = -cos(phi), z = sin(phi)
+        const facing = Math.max(0, Math.sin(phi));            // 1 at the front
+        const limit = backTheta + (frontTheta - backTheta) * facing ** 1.2;
+        const theta = (r / rows) * limit;
+        pos.setXYZ(i, -Math.cos(phi) * Math.sin(theta), Math.cos(theta), Math.sin(phi) * Math.sin(theta));
+      }
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    head.add(blob(hair, [HEAD_S[0] * s, HEAD_S[1] * s, HEAD_S[2] * s], HEAD_C, geo));
   };
   /** Bumpy curls spread evenly over the scalp (golden-angle spiral), denser and smaller than before. */
   const curlLayer = (count: number, size: number, maxTheta: (phi: number) => number, out = 1.02) => {
@@ -129,17 +153,17 @@ export function buildAvatar(a: AvatarConfig): Rig {
   };
 
   if (a.hair === 'short') {
-    cap(Math.PI * 0.28, Math.PI * 0.5);
-    fringe(7, Math.PI * 0.27, 0.11);
+    cap(Math.PI * 0.3, Math.PI * 0.58);
+    fringe(7, Math.PI * 0.29, 0.11);
   }
   if (a.hair === 'curly') {
-    cap(Math.PI * 0.3, Math.PI * 0.5, 1.0);
+    cap(Math.PI * 0.31, Math.PI * 0.6, 1.02);
     curlLayer(150, 0.15, hairline(Math.PI * 0.3, Math.PI * 0.56), 1.05);
     curlLayer(60, 0.17, () => Math.PI * 0.25, 1.15); // extra volume on top
   }
   if (a.hair === 'bun') {
     // Pulled back tight: a sleek cap, short curly sides, and a bun made of curls.
-    cap(Math.PI * 0.3, Math.PI * 0.52);
+    cap(Math.PI * 0.31, Math.PI * 0.6);
     curlLayer(110, 0.1, (phi: number) => (Math.sin(phi) > 0.2 ? 0 : Math.PI * 0.56), 1.03);
     const bunC = onHead(0.35, -Math.PI / 2, 1.1);
     head.add(blob(hair, [0.22, 0.19, 0.2], bunC));
@@ -151,7 +175,7 @@ export function buildAvatar(a: AvatarConfig): Rig {
     head.add(blob(toon('#3a3a3a'), [0.15, 0.05, 0.14], [bunC[0], bunC[1] - 0.12, bunC[2] + 0.02])); // hair tie
   }
   if (a.hair === 'long') {
-    cap(Math.PI * 0.27, Math.PI * 0.5);
+    cap(Math.PI * 0.3, Math.PI * 0.6);
     fringe(9, Math.PI * 0.26, 0.12);
     head.add(blob(hair, [0.82, 0.95, 0.4], [0, 0.3, -0.32]));
     head.add(blob(hair, [0.16, 0.55, 0.2], [-0.72, 0.28, 0.12]), blob(hair, [0.16, 0.55, 0.2], [0.72, 0.28, 0.12]));
@@ -208,7 +232,12 @@ export function buildAvatar(a: AvatarConfig): Rig {
   // Lip line for neutral/frown faces
   const lip = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.018, 8, 24, Math.PI), toon('#6b2f3a', { side: THREE.DoubleSide }));
   lip.rotation.z = Math.PI;
-  mouth.add(inside, teeth, tongue, lip);
+  // Talking mouth: an oval that changes shape with your lips ("ah" tall, "ee" wide, "oo" small and round)
+  const talk = new THREE.Mesh(new THREE.CircleGeometry(0.125, 32), new THREE.MeshBasicMaterial({ color: '#4a1d26' }));
+  const talkTeeth = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.04), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  const lipRing = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.025, 8, 28), toon('#b5606c'));
+  talk.position.z = 0.001; talkTeeth.position.z = 0.004; lipRing.position.z = 0.002;
+  mouth.add(inside, teeth, tongue, lip, talk, talkTeeth, lipRing);
   mouth.rotation.x = -0.15; // follow the slope of the lower face
   head.add(mouth);
 
@@ -234,20 +263,38 @@ export function buildAvatar(a: AvatarConfig): Rig {
 
   return {
     root, bodyGroup, head, eyeL, eyeR, browL, browR, browY: 0.95, cheekMat, armL, armR, armRest: 0.22, armSign: -1,
+    elbowL: armSetL.elbow, elbowR: armSetR.elbow, thumbL: armSetL.thumb, thumbR: armSetR.thumb,
     update(f, ease) {
       const smile = clamp(f.smile, 0, 1), open = clamp(f.mouthOpen, 0, 1);
+      const pucker = clamp(f.mouthPucker ?? 0, 0, 1), wide = clamp(f.mouthWide ?? 0, 0, 1);
       const frown = clamp(f.browDown - smile, 0, 1);
-      // Open mouth: shown when smiling or talking. Width grows with the smile, depth with talking.
-      const show = Math.max(smile, open);
+      // Which mouth to draw: rounded lips or talking without a big smile -> the oval; smiling -> the grin.
+      const talking = pucker > 0.3 || (open > 0.12 && smile < 0.35);
+      const grinning = !talking && Math.max(smile, open) > 0.08;
+
+      // Grin (D shape): width grows with the smile, depth with how open the mouth is.
+      inside.visible = grinning;
+      teeth.visible = grinning && smile > 0.25;
+      tongue.visible = grinning && open > 0.35;
       inside.scale.x = ease(inside.scale.x, 0.7 + smile * 0.7 + open * 0.1);
       inside.scale.y = ease(inside.scale.y, Math.max(0.001, Math.min(1.1, 0.2 + smile * 0.9 + open * 0.9)));
-      inside.visible = teeth.visible = show > 0.08;
       teeth.scale.x = inside.scale.x * 0.92;
-      teeth.visible = inside.visible && smile > 0.25;
-      tongue.visible = open > 0.35;
       tongue.scale.set(inside.scale.x, Math.min(1, inside.scale.y), 1);
+
+      // Talking oval: "ah" = tall, "ee" = wide and flat, "oo/o" = small and round with lips pushed out.
+      talk.visible = talkTeeth.visible = talking;
+      lipRing.visible = talking && pucker > 0.3;
+      const tw = clamp(0.75 + wide * 0.8 + smile * 0.3 - pucker * 0.45, 0.3, 1.6);
+      const th = clamp(0.12 + open * 1.4 + pucker * 0.35 - wide * 0.15, 0.08, 1.4);
+      talk.scale.x = ease(talk.scale.x, tw);
+      talk.scale.y = ease(talk.scale.y, th);
+      lipRing.scale.set(talk.scale.x * 1.05, talk.scale.y * 1.05, 1);
+      talkTeeth.scale.x = talk.scale.x;
+      talkTeeth.position.y = talk.scale.y * 0.1 - 0.02;   // upper teeth sit along the top edge
+      talkTeeth.visible = talking && wide + open > 0.25 && pucker < 0.5;
+
       // Closed lip line: slight smile at rest, flips into a frown
-      lip.visible = show <= 0.08;
+      lip.visible = !talking && !grinning;
       lip.scale.y = ease(lip.scale.y, clamp(0.3 - frown * 0.9, -0.6, 0.4) || 0.001);
     },
   };

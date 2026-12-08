@@ -2,7 +2,7 @@
 // Also: hand gestures, a lighting check, record/replay of clips, and a synthetic "mock" stream
 // if the camera is denied, so P2/P4 can work without a webcam.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FaceLandmarker, GestureRecognizer } from '@mediapipe/tasks-vision';
+import type { FaceLandmarker, GestureRecognizer, PoseLandmarker } from '@mediapipe/tasks-vision';
 import type { ExpressionFrame } from '../contracts';
 import { NEUTRAL_FRAME } from '../contracts';
 import { load, save } from '../storage';
@@ -13,6 +13,7 @@ import {
 import { DEFAULT_TUNING, loadTuning, saveTuning, type FaceTuning } from './tuning';
 import { measureLighting, type Lighting } from './lighting';
 import { createGestureRecognizer, GestureSmoother } from './gestures';
+import { ArmSmoother, armsFromPose, createPoseLandmarker } from './pose';
 import { clipDuration, frameAt, loadClips, makeClip, MAX_CLIP_MS, saveClips, type Clip } from './clips';
 
 // Self-hosted first (works without venue wifi), CDN as backup. Keep the CDN version in sync with package.json.
@@ -29,6 +30,7 @@ const SOURCES = [
 
 const MAX_FPS = 30;              // plenty for a pet; keeps older laptops cool
 const GESTURE_EVERY = 3;         // run the hand model on every 3rd face frame (~10 fps)
+const POSE_EVERY = 3;            // arms every 3rd frame too, one frame after gestures (~10 fps)
 const LIGHT_CHECK_MS = 1000;
 const CALIBRATE_MS = 1500;       // how long to record the neutral face
 const AUTO_CALIBRATE_DELAY = 800; // let the camera's exposure settle first
@@ -204,6 +206,15 @@ export function useExpressionStream() {
           .then(g => { if (stopped) g.close(); else { gestures = g; setGestureStatus('on'); } })
           .catch(e => { console.warn('[face] gestures unavailable', e); setGestureStatus('failed'); });
       } else setGestureStatus('off');
+      // Arm tracking also loads in the background (shares the gestures on/off switch).
+      let pose: PoseLandmarker | null = null;
+      const armSmoother = new ArmSmoother();
+      let arms: ExpressionFrame['arms'];
+      if (tuningRef.current.gestures) {
+        createPoseLandmarker(wasm)
+          .then(p => { if (stopped) p.close(); else pose = p; })
+          .catch(e => console.warn('[face] arm tracking unavailable', e));
+      }
 
       const liveStream = stream;
       const startedAt = performance.now();
@@ -233,6 +244,13 @@ export function useExpressionStream() {
             gesture = smoother.update(top?.categoryName, top?.score ?? 0, ts);
           } catch { /* a dropped gesture frame is fine */ }
         } else if (!tuningRef.current.gestures) gesture = undefined;
+        // Arms: offset by one frame from gestures so the two models don't run on the same frame.
+        if (pose && tuningRef.current.gestures && frameNo % POSE_EVERY === 1) {
+          try {
+            const p = (pose as PoseLandmarker).detectForVideo(video, ts);
+            arms = armSmoother.update(armsFromPose(p.landmarks?.[0], video.videoWidth / Math.max(1, video.videoHeight)), ts);
+          } catch { /* a dropped pose frame is fine */ }
+        } else if (!tuningRef.current.gestures) arms = undefined;
 
         // First time a face is seen with no saved calibration, calibrate automatically.
         if (cats && !autoCalibrated && ts - startedAt > AUTO_CALIBRATE_DELAY && !collectRef.current) {
@@ -256,7 +274,7 @@ export function useExpressionStream() {
         if (!cats) {
           filter.reset();
           away = steadyAway(away, true, ts);
-          prev = { ...prev, t: ts, faceFound: false, lookingAway: away.away, gesture };
+          prev = { ...prev, t: ts, faceFound: false, lookingAway: away.away, gesture, arms };
           emit(prev);
           return;
         }
@@ -268,7 +286,7 @@ export function useExpressionStream() {
 
         const next = filter.apply(applyCalibration(raw, calibRef.current, tune));
         away = steadyAway(away, isLookingAway(next, tune, gazeTrust(calibRef.current)), ts);
-        prev = { ...next, lookingAway: away.away, gesture };
+        prev = { ...next, lookingAway: away.away, gesture, arms };
         emit(prev);
       };
       raf = requestAnimationFrame(loop);
@@ -279,6 +297,7 @@ export function useExpressionStream() {
         liveStream.getTracks().forEach(tr => tr.stop());
         landmarker.close();
         (gestures as GestureRecognizer | null)?.close();
+        (pose as PoseLandmarker | null)?.close();
         collectRef.current = null;
         setCalibrating(false);
         setGestureStatus('off');

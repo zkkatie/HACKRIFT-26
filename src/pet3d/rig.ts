@@ -37,8 +37,8 @@ export interface Rig {
   root: THREE.Group;
   bodyGroup: THREE.Group;
   head: THREE.Group;
-  eyeL: { g: THREE.Group; pupil: THREE.Group };
-  eyeR: { g: THREE.Group; pupil: THREE.Group };
+  eyeL: { g: THREE.Group; pupil: THREE.Group; lid?: THREE.Object3D };
+  eyeR: { g: THREE.Group; pupil: THREE.Group; lid?: THREE.Object3D };
   browL: THREE.Object3D;
   browR: THREE.Object3D;
   browY: number;
@@ -49,6 +49,12 @@ export interface Rig {
   armRest: number;
   /** 1 for wings that pivot at their middle, -1 for arms that pivot at the shoulder. */
   armSign?: number;
+  /** Elbows (custom characters only). When present, arms bend and can copy your arm pose. */
+  elbowL?: THREE.Object3D;
+  elbowR?: THREE.Object3D;
+  /** Thumbs, shown for thumbs up/down. */
+  thumbL?: THREE.Object3D;
+  thumbR?: THREE.Object3D;
   /** Smile-hop state (created on first frame). */
   joy?: { trigger: SmileTrigger; start: number };
   /** Character-specific bits (beak or mouth). */
@@ -66,7 +72,13 @@ export function makeEye(kit: ReturnType<typeof makeKit>, head: THREE.Group, pos:
   pupil.add(kit.blob(white, [0.028 * size, 0.028 * size, 0.02 * size], [0.03 * size, 0.04 * size, 0.11 * size]));
   g.add(pupil);
   head.add(g);
-  return { g, pupil };
+  // Eyelid line: a dark curved lash drawn when the eye is shut, so a closed eye (or wink) is obvious.
+  const lid = new THREE.Mesh(new THREE.TorusGeometry(0.13 * size, 0.022 * size, 6, 16, Math.PI), kit.toon(INK));
+  lid.rotation.z = Math.PI;                       // curve hangs down like a closed, relaxed eye
+  lid.position.set(pos[0], pos[1] + 0.02 * size, pos[2] + 0.1 * size);
+  lid.visible = false;
+  head.add(lid);
+  return { g, pupil, lid };
 }
 
 export function addShadow(root: THREE.Group, y: number) {
@@ -88,11 +100,7 @@ export function animate(d: Rig, f: ExpressionFrame, away: boolean, t: number, k:
   const happyHop = g === 'Thumb_Up' || g === 'Victory' || g === 'ILoveYou';
   // Gesture hop: smooth bounce (abs(sin) had a sharp kink at the bottom that looked jerky)
   d.root.position.y = ease(d.root.position.y, happyHop ? (0.5 - 0.5 * Math.cos(t * 12)) * 0.16 : 0);
-  const s = d.armSign ?? 1;
-  d.armR.rotation.z = g === 'Open_Palm'
-    ? s * (-d.armRest - 0.9 - Math.sin(t * 14) * 0.5)
-    : ease(d.armR.rotation.z, s * -d.armRest);
-  d.armL.rotation.z = ease(d.armL.rotation.z, s * (happyHop ? d.armRest + 0.6 + Math.sin(t * 12) * 0.3 : d.armRest));
+  poseArms(d, f, t, ease);
   if (g === 'Thumb_Down') f = { ...f, smile: 0, browUp: 0.8, browDown: 0, headPitch: f.headPitch - 0.25 };
   if (g === 'Closed_Fist') f = { ...f, browDown: Math.max(f.browDown, 0.8) };
   if (g === 'Pointing_Up') f = { ...f, gazeY: 1 };
@@ -112,6 +120,12 @@ export function animate(d: Rig, f: ExpressionFrame, away: boolean, t: number, k:
   const squint = 1 - f.smile * 0.5; // big smile = happy squint
   d.eyeL.g.scale.y = away ? 0.25 : Math.max(0.08, (1 - f.blinkL * 0.92) * squint);
   d.eyeR.g.scale.y = away ? 0.25 : Math.max(0.08, (1 - f.blinkR * 0.92) * squint);
+  // Shut eyes: hide the eyeball and show the lash line instead.
+  for (const [e, b] of [[d.eyeL, f.blinkL], [d.eyeR, f.blinkR]] as const) {
+    const shut = !away && b > 0.6;
+    e.g.visible = !shut;
+    if (e.lid) e.lid.visible = shut;
+  }
   const px = clamp(f.gazeX, -1, 1) * 0.06, py = clamp(f.gazeY, -1, 1) * 0.05;
   for (const e of [d.eyeL, d.eyeR]) {
     e.pupil.position.x = ease(e.pupil.position.x, px);
@@ -149,4 +163,58 @@ export function animate(d: Rig, f: ExpressionFrame, away: boolean, t: number, k:
     d.root.scale.set(1, 1, 1);
   }
   d.update(f, ease);
+}
+
+const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/**
+ * Arm targets, in screen angles (0 = hanging down, + = towards screen right, PI = straight up).
+ * Your real arms win when the camera sees them; otherwise gestures play a short animation.
+ */
+function armTargets(f: ExpressionFrame, t: number, side: 'l' | 'r', rest: number): { u: number; w: number; thumb: boolean } {
+  const sg = side === 'r' ? 1 : -1;
+  const seen = f.arms?.[side];
+  if (seen) {
+    let [u, w] = seen;
+    // Keep the angle continuous when the arm goes overhead (atan2 jumps from +PI to -PI there).
+    if (sg * u < -Math.PI / 2) u += sg * 2 * Math.PI;
+    w = u + wrapA(w - u);
+    return { u, w, thumb: false };
+  }
+  const g = f.gesture;
+  const main = side === 'r'; // one-handed gestures use the arm on the right of the screen
+  if (g === 'Open_Palm' && main)                                    // wave: arm up, forearm swings at the elbow
+    return { u: sg * 2.3, w: sg * (2.75 + Math.sin(t * 11) * 0.45), thumb: false };
+  if (g === 'Thumb_Up' && main)                                     // elbow out, forearm up, thumb up, small pump
+    return { u: sg * (0.75 + Math.sin(t * 8) * 0.08), w: sg * 3.0, thumb: true };
+  if (g === 'Thumb_Down' && main)
+    return { u: sg * 0.9, w: sg * 0.35, thumb: true };
+  if (g === 'Pointing_Up' && main)
+    return { u: sg * 2.4, w: sg * 2.95, thumb: false };
+  if (g === 'Victory' || g === 'ILoveYou')                          // both arms up, cheering
+    return { u: sg * (2.4 + Math.sin(t * 9 + (main ? 0 : 1.5)) * 0.15), w: sg * 2.9, thumb: false };
+  if (g === 'Closed_Fist')                                          // fists up, ready
+    return { u: sg * 0.45, w: sg * 2.2, thumb: false };
+  return { u: sg * rest, w: sg * rest, thumb: false };
+}
+
+function poseArms(d: Rig, f: ExpressionFrame, t: number, ease: (c: number, tg: number) => number) {
+  for (const side of ['l', 'r'] as const) {
+    const arm = side === 'r' ? d.armR : d.armL;
+    const elbow = side === 'r' ? d.elbowR : d.elbowL;
+    const thumb = side === 'r' ? d.thumbR : d.thumbL;
+    const sg = side === 'r' ? 1 : -1;
+    const { u, w, thumb: showThumb } = armTargets(f, t, side, d.armRest);
+    if (thumb) thumb.visible = showThumb;
+    if (elbow) {
+      // Shoulder group hangs down at rotation 0 and rotates towards screen right for +angles.
+      arm.rotation.z = ease(arm.rotation.z, u);
+      elbow.rotation.z = ease(elbow.rotation.z, wrapA(w - u));
+    } else {
+      // Duck wings pivot in the middle: turn "how raised" into a flap angle.
+      const raise = clamp(sg * u - d.armRest, -0.3, 1.6) + clamp(sg * (w - u), 0, 1) * 0.3;
+      const s = d.armSign ?? 1;
+      arm.rotation.z = ease(arm.rotation.z, side === 'r' ? s * -(d.armRest + raise) : s * (d.armRest + raise));
+    }
+  }
 }
