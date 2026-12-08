@@ -95,7 +95,7 @@ function buildDuck(bodyColor: string) {
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = -1.78;
   root.add(shadow);
 
-  return { root, bodyGroup, head, eyeL, eyeR, browL, browR, cheekMat, beakTop, jaw };
+  return { root, bodyGroup, head, eyeL, eyeR, browL, browR, cheekMat, beakTop, jaw, wingL, wingR };
 }
 
 type Duck = ReturnType<typeof buildDuck>;
@@ -103,6 +103,16 @@ type Duck = ReturnType<typeof buildDuck>;
 /** Map one expression frame onto the duck. `k` is the per-frame easing (0..1). */
 function animate(d: Duck, f: ExpressionFrame, away: boolean, t: number, k: number) {
   const ease = (cur: number, target: number) => cur + (target - cur) * k;
+  const g = f.gesture;
+  // Gesture reactions (hand gestures from the camera)
+  const happyHop = g === 'Thumb_Up' || g === 'Victory' || g === 'ILoveYou';
+  d.root.position.y = ease(d.root.position.y, happyHop ? Math.abs(Math.sin(t * 9)) * 0.18 : 0);
+  d.wingR.rotation.z = g === 'Open_Palm' ? -0.35 - 0.9 - Math.sin(t * 14) * 0.5 : ease(d.wingR.rotation.z, -0.35);
+  d.wingL.rotation.z = ease(d.wingL.rotation.z, happyHop ? 0.35 + 0.6 + Math.sin(t * 12) * 0.3 : 0.35);
+  if (g === 'Thumb_Down') f = { ...f, smile: 0, browUp: 0.8, browDown: 0, headPitch: f.headPitch - 0.25 };
+  if (g === 'Closed_Fist') f = { ...f, browDown: Math.max(f.browDown, 0.8) };
+  if (g === 'Pointing_Up') f = { ...f, gazeY: 1 };
+  if (g === 'ILoveYou') f = { ...f, smile: Math.max(f.smile, 0.9) };
   // Mirror-like: turn to your right -> duck's face turns to screen right; tilt right -> top goes right.
   const yaw = away ? 0 : clamp(f.headYaw, -0.7, 0.7);
   const pitch = away ? -0.25 : clamp(f.headPitch, -0.5, 0.5);

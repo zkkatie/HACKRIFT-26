@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type { CheckInEntry } from './contracts';
 import { useExpressionStream } from './face/useExpressionStream'; // P1
 import { FaceDebug } from './face/FaceDebug';                      // P1 (?debug or press d)
+import { LIGHTING_HINT } from './face/lighting';                   // P1
 import { PetView as Pet, PetStyleToggle } from './pet3d/PetView';  // P2 2D pet or 3D duck
 import { CheckIn } from './checkin/CheckIn';                        // P3
 import { Timeline, TrendCard } from './checkin/Timeline';           // P3
@@ -43,7 +44,10 @@ export function App() {
         <span className={`pill ${face.status}`}>camera: {face.status}</span>
         {face.status === 'idle' && <button onClick={face.start}>Start camera</button>}
         {face.status === 'idle' && <button onClick={face.startMock}>Use mock face</button>}
-        {(face.status === 'live' || face.status === 'mock') && <button onClick={face.stop}>Stop</button>}
+        {(face.status === 'live' || face.status === 'mock' || face.status === 'replay') && <button onClick={face.stop}>Stop</button>}
+        {face.status === 'replay' && <span className="muted small">Playing a recorded clip</span>}
+        {face.recording && <span className="rec-dot">REC</span>}
+        {LIGHTING_HINT[face.lighting] && <span className="light-hint">{LIGHTING_HINT[face.lighting]}</span>}
         {face.error && <span className="muted small">({face.error}, using mock)</span>}
         {face.calibrating && <span className="muted small">Look at the screen normally for a sec...</span>}
         <PetStyleToggle />

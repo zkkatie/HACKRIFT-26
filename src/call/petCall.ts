@@ -10,6 +10,8 @@ interface Options {
   onMessage: (m: CallMessage) => void;
   onState: (s: CallState, detail?: string) => void;
   onRemoteAudio: (s: MediaStream) => void;
+  /** Optional: supply the mic stream (e.g. the on-device voice disguise). Defaults to the plain mic. */
+  getMic?: () => Promise<MediaStream>;
 }
 
 const ICE: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
@@ -41,7 +43,7 @@ export function startPetCall(o: Options) {
     pc.ondatachannel = e => bindDc(e.channel);
     if (o.sendAudio) {
       try {
-        mic = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        mic = o.getMic ? await o.getMic() : await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
         mic.getTracks().forEach(t => pc!.addTrack(t, mic!));
       } catch { /* no mic: expressions-only call still works */ }
     } else {

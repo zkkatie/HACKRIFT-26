@@ -13,6 +13,11 @@ Scaffold works end to end. Each person owns a folder; search `TODO(P#)` for your
 - [ ] Test on a phone (front camera) and on the venue wifi
 - [x] One Euro filter (less jitter, less lag), skip duplicate camera frames
 - [x] 3D duck pet (`src/pet3d/`, three.js, no model file). Toggle "Pet: 3D/2D" in the top bar
+- [x] Glasses: learns your resting eyelid level, trusts eyes less if they're jumpy (glare), lighting warnings
+- [x] Record / replay expression clips (debug panel → Clips). Record a backup clip on each demo laptop!
+- [x] Hand gestures (MediaPipe Gesture Recognizer): bubble on any pet, wave/hop/droop on the 3D duck, sent over calls
+- [x] Check-in face signals: blink rate, expressiveness, head-down time (optional fields, explained in trend reasons)
+- [x] Voice disguise on the call (on-device, presets) + beak lip-sync from your voice
 - Extra: impact slide (global scale + popo roadmap)
 
 ## P2: Pet + UI (`src/pet/`, `App.tsx`, `styles.css`)

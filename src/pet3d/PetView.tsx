@@ -1,7 +1,7 @@
 // Picks the 2D pet (P2's Pet.tsx) or the 3D duck. Same props either way.
 // The choice is saved on-device and shared across every screen (home, check-in, call).
 import { lazy, Suspense, useSyncExternalStore } from 'react';
-import type { ExpressionFrame } from '../contracts';
+import type { ExpressionFrame, Gesture } from '../contracts';
 import { Pet } from '../pet/Pet';
 import { load, save } from '../storage';
 
@@ -25,13 +25,22 @@ export function usePetStyle(): [PetStyle, (s: PetStyle) => void] {
 
 interface Props { frame: ExpressionFrame; size?: number; color?: string; showPresence?: boolean }
 
+const GESTURE_EMOJI: Record<Gesture, string> = {
+  Thumb_Up: '👍', Thumb_Down: '👎', Open_Palm: '👋', Closed_Fist: '✊', Victory: '✌️', Pointing_Up: '☝️', ILoveYou: '💖',
+};
+
 export function PetView(props: Props) {
   const [style] = usePetStyle();
-  if (style === '2d') return <Pet {...props} />;
+  const g = props.frame.gesture;
+  const pet = style === '2d'
+    ? <Pet {...props} />
+    : <Suspense fallback={<Pet {...props} />}><Pet3D {...props} /></Suspense>;
   return (
-    <Suspense fallback={<Pet {...props} />}>
-      <Pet3D {...props} />
-    </Suspense>
+    <div className="pet-wrap">
+      {pet}
+      {/* key restarts the pop animation each time the gesture changes */}
+      {g && <span key={g} className="gesture-bubble" aria-label={g}>{GESTURE_EMOJI[g]}</span>}
+    </div>
   );
 }
 
