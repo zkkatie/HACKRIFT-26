@@ -1,40 +1,72 @@
-// Picks the 2D pet (P2's Pet.tsx) or the 3D duck. Same props either way.
+// Picks the 2D pet (P2's Pet.tsx), the 3D duck, or your custom character. Same props either way.
 // The choice is saved on-device and shared across every screen (home, check-in, call).
 import { lazy, Suspense, useSyncExternalStore } from 'react';
 import type { ExpressionFrame, Gesture } from '../contracts';
 import { Pet } from '../pet/Pet';
 import { load, save } from '../storage';
+import { exaggerate } from './exaggerate';
+import { loadAvatar, saveAvatar, type AvatarConfig, type PetLook } from './avatarConfig';
 
 const Pet3D = lazy(() => import('./Pet3D')); // three.js only downloads if 3D is used
 
-export type PetStyle = '2d' | '3d';
+export type PetStyle = '2d' | 'duck' | 'me';
 const KEY = 'pet-style';
 const EVENT = 'mirrorpet:pet-style';
 
-function getStyle(): PetStyle { return load<PetStyle>(KEY, '3d'); }
+function getStyle(): PetStyle {
+  const s = load<string>(KEY, 'duck');
+  return s === '2d' || s === 'me' ? s : 'duck'; // older saves used '3d' for the duck
+}
 function subscribe(cb: () => void) {
   window.addEventListener(EVENT, cb);
   return () => window.removeEventListener(EVENT, cb);
 }
+const notify = () => window.dispatchEvent(new Event(EVENT));
 
 export function usePetStyle(): [PetStyle, (s: PetStyle) => void] {
   const style = useSyncExternalStore(subscribe, getStyle, getStyle);
-  const set = (s: PetStyle) => { save(KEY, s); window.dispatchEvent(new Event(EVENT)); };
-  return [style, set];
+  return [style, (s: PetStyle) => { save(KEY, s); notify(); }];
 }
 
-interface Props { frame: ExpressionFrame; size?: number; color?: string; showPresence?: boolean }
+// Cache so useSyncExternalStore gets a stable object between changes.
+let avatarCache: AvatarConfig | null = null;
+const getAvatar = () => (avatarCache ??= loadAvatar());
+
+export function useAvatar(): [AvatarConfig, (a: AvatarConfig) => void] {
+  const avatar = useSyncExternalStore(subscribe, getAvatar, getAvatar);
+  return [avatar, (a: AvatarConfig) => { saveAvatar(a); avatarCache = a; notify(); }];
+}
+
+/** What this device's pet looks like right now (sent to the other side of a call). null = 2D pet. */
+export function useMyLook(): PetLook | null {
+  const [style] = usePetStyle();
+  const [avatar] = useAvatar();
+  if (style === 'me') return { kind: 'avatar', avatar };
+  if (style === 'duck') return { kind: 'duck' };
+  return null;
+}
 
 const GESTURE_EMOJI: Record<Gesture, string> = {
   Thumb_Up: '👍', Thumb_Down: '👎', Open_Palm: '👋', Closed_Fist: '✊', Victory: '✌️', Pointing_Up: '☝️', ILoveYou: '💖',
 };
 
-export function PetView(props: Props) {
-  const [style] = usePetStyle();
+interface Props {
+  frame: ExpressionFrame;
+  size?: number;
+  color?: string;
+  showPresence?: boolean;
+  /** Force a look (e.g. the other person's character on a call). Omit to use this device's choice. */
+  look?: PetLook | null;
+}
+
+export function PetView({ look, frame, ...rest }: Props) {
+  const myLook = useMyLook();
+  const props = { ...rest, frame: exaggerate(frame) };
+  const shown = look === undefined ? myLook : look;
   const g = props.frame.gesture;
-  const pet = style === '2d'
+  const pet = shown === null
     ? <Pet {...props} />
-    : <Suspense fallback={<Pet {...props} />}><Pet3D {...props} /></Suspense>;
+    : <Suspense fallback={<Pet {...props} />}><Pet3D {...props} look={shown} /></Suspense>;
   return (
     <div className="pet-wrap">
       {pet}
@@ -46,5 +78,11 @@ export function PetView(props: Props) {
 
 export function PetStyleToggle() {
   const [style, setStyle] = usePetStyle();
-  return <button onClick={() => setStyle(style === '3d' ? '2d' : '3d')}>Pet: {style.toUpperCase()}</button>;
+  return (
+    <select value={style} onChange={e => setStyle(e.target.value as PetStyle)} aria-label="Pet style">
+      <option value="duck">Pet: Duck</option>
+      <option value="me">Pet: My character</option>
+      <option value="2d">Pet: 2D</option>
+    </select>
+  );
 }

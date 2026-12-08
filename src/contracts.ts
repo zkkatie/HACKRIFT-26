@@ -69,4 +69,6 @@ export interface SafetyResult {
 export type CallMessage =
   | { type: 'frame'; frame: ExpressionFrame }
   | { type: 'hello'; role: 'pet' | 'listener'; name: string }
-  | { type: 'bye' };
+  | { type: 'bye' }
+  // P1 add-on: what my pet looks like (duck or custom character). Receivers must validate it.
+  | { type: 'look'; look: unknown };

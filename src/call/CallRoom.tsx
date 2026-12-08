@@ -2,10 +2,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ExpressionFrame } from '../contracts';
 import { NEUTRAL_FRAME } from '../contracts';
-import { PetView as Pet } from '../pet3d/PetView'; // 2D or 3D, same props
+import { PetView as Pet, useMyLook } from '../pet3d/PetView'; // 2D, duck or custom character
+import { sanitizeLook, type PetLook } from '../pet3d/avatarConfig';
 import { startPetCall, type CallState } from './petCall';
 import {
-  createVoice, loadVoicePreset, saveVoicePreset, testVoice, VOICE_PRESETS, type VoiceHandle, type VoicePreset,
+  createVoice, loadNoiseFilter, loadVoicePreset, saveNoiseFilter, saveVoicePreset, testVoice, VOICE_PRESETS, type VoiceHandle, type VoicePreset,
 } from '../voice/voiceDisguise';
 
 interface Props {
@@ -22,12 +23,16 @@ export function CallRoom({ myFrame, subscribe }: Props) {
   const [state, setState] = useState<CallState>('idle');
   const [detail, setDetail] = useState<string>();
   const [remote, setRemote] = useState<ExpressionFrame>(NEUTRAL_FRAME);
+  // What the other side's pet looks like (they send it when the call connects). Default: purple duck.
+  const [remoteLook, setRemoteLook] = useState<PetLook | null | undefined>(undefined);
+  const myLook = useMyLook();
   const [muted, setMuted] = useState(false);
   const call = useRef<ReturnType<typeof startPetCall> | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
   // Voice disguise + lip-sync (P1 add-on). The mic is changed on this device before it is sent.
   const [preset, setPreset] = useState<VoicePreset>(loadVoicePreset);
-  const [testing, setTesting] = useState(false);
+  const [testing, setTesting] = useState('');
+  const [noiseFilter, setNoiseFilter] = useState(loadNoiseFilter);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const voice = useRef<VoiceHandle | null>(null);
 
@@ -43,7 +48,11 @@ export function CallRoom({ myFrame, subscribe }: Props) {
         return v.stream;
       },
       onState: (s, d) => { setState(s); setDetail(d); },
-      onMessage: m => { if (m.type === 'frame') setRemote(m.frame); if (m.type === 'bye') setRemote(NEUTRAL_FRAME); },
+      onMessage: m => {
+        if (m.type === 'frame') setRemote(m.frame);
+        if (m.type === 'look') setRemoteLook(sanitizeLook(m.look) ?? undefined);
+        if (m.type === 'bye') { setRemote(NEUTRAL_FRAME); setRemoteLook(undefined); }
+      },
       onRemoteAudio: s => { if (audio.current) audio.current.srcObject = s; },
     });
   };
@@ -61,14 +70,27 @@ export function CallRoom({ myFrame, subscribe }: Props) {
     });
   }, [role, state, subscribe, muted]);
 
+  // Tell the other side what my pet looks like (on connect, and again if I change it mid-call).
+  useEffect(() => {
+    if (role !== 'pet' || !['p2p', 'relay'].includes(state)) return;
+    const send = () => call.current?.send({ type: 'look', look: myLook ?? { kind: 'duck' } });
+    send();
+    const id = setInterval(send, 3000); // cheap resend in case the first one was dropped
+    return () => clearInterval(id);
+  }, [role, state, JSON.stringify(myLook)]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const stopVoice = () => { voice.current?.stop(); voice.current = null; };
   useEffect(() => { if (state === 'ended' || state === 'error') stopVoice(); }, [state]);
   useEffect(() => () => { call.current?.hangUp(); stopVoice(); }, []);
 
   const runTest = async () => {
-    setTesting(true);
-    try { await testVoice(preset); } catch { setVoiceNote('Could not use the microphone.'); }
-    setTesting(false);
+    setTesting('Getting the mic ready...');
+    try {
+      await testVoice(preset, 5, (p, left) => setTesting(
+        p === 'warming' ? 'Getting the mic ready...' : p === 'recording' ? `Speak now... ${left}` : 'Playing it back...'));
+      setVoiceNote('');
+    } catch { setVoiceNote('Could not use the microphone.'); }
+    setTesting('');
   };
   // Show my own pet talking too.
   const myTalk = inCallNow(state) && !muted ? voice.current?.mouth() ?? 0 : 0;
@@ -100,14 +122,21 @@ export function CallRoom({ myFrame, subscribe }: Props) {
         <select value={preset} onChange={e => choosePreset(e.target.value as VoicePreset)}>
           {(Object.keys(VOICE_PRESETS) as VoicePreset[]).map(p => <option key={p} value={p}>{VOICE_PRESETS[p].label}</option>)}
         </select>
-        {!inCall && <button onClick={runTest} disabled={testing}>{testing ? 'Speak now... (3 s)' : 'Test my voice'}</button>}
+        {!inCall && <button onClick={runTest} disabled={!!testing}>{testing || 'Test my voice'}</button>}
+        <label className="muted small" title="Turn off if your voice cuts out mid-sentence">
+          <input type="checkbox" checked={noiseFilter} disabled={inCall}
+            onChange={e => { saveNoiseFilter(e.target.checked); setNoiseFilter(e.target.checked); }} /> Noise filter
+        </label>
         <span className="muted small">Changed on this device, before it's sent.</span>
       </div>
       {voiceNote && <p className="muted small">{voiceNote}</p>}
       {state === 'error' && <p className="error">{detail}</p>}
       <div className="call-stage">
         {role === 'pet' && <div><Pet frame={shownMine} size={160} /><p className="muted small">You (what they see)</p></div>}
-        <div><Pet frame={remote} size={260} color="#c8b6ff" /><p className="muted small">{role === 'pet' ? 'Other side' : 'Their pet'}</p></div>
+        <div>
+          <Pet frame={remote} size={260} color="#c8b6ff" look={remoteLook ?? { kind: 'duck' }} />
+          <p className="muted small">{role === 'pet' ? 'Other side' : remoteLook?.kind === 'avatar' ? remoteLook.avatar.name : 'Their pet'}</p>
+        </div>
       </div>
       <audio ref={audio} autoPlay />
     </div>

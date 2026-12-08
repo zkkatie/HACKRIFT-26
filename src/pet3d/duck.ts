@@ -1,0 +1,63 @@
+// The default anonymous pet: a duck built from simple shapes.
+import * as THREE from 'three';
+import { addShadow, clamp, INK, makeEye, makeKit, type Rig } from './rig';
+
+const BEAK = '#ff9f1c';
+
+export function buildDuck(bodyColor = '#ffd84d'): Rig {
+  const kit = makeKit();
+  const { toon, blob } = kit;
+  const body = toon(bodyColor), beak = toon(BEAK), ink = toon(INK);
+  const root = new THREE.Group();
+
+  // Body, wings, feet (they sway a little with the head but mostly stay put)
+  const bodyGroup = new THREE.Group();
+  bodyGroup.add(blob(body, [0.9, 0.78, 0.82], [0, -0.95, 0]));
+  const armL = blob(body, [0.22, 0.45, 0.42], [-0.86, -0.95, 0]); armL.rotation.z = 0.35;
+  const armR = blob(body, [0.22, 0.45, 0.42], [0.86, -0.95, 0]); armR.rotation.z = -0.35;
+  bodyGroup.add(armL, armR);
+  bodyGroup.add(blob(beak, [0.22, 0.07, 0.3], [-0.32, -1.7, 0.25]), blob(beak, [0.22, 0.07, 0.3], [0.32, -1.7, 0.25]));
+  root.add(bodyGroup);
+
+  // Head pivots at the neck, so nods and tilts look natural
+  const head = new THREE.Group();
+  head.position.set(0, -0.2, 0);
+  head.add(blob(body, [0.82, 0.8, 0.8], [0, 0.62, 0]));
+  head.add(blob(body, [0.1, 0.18, 0.1], [0.02, 1.45, 0]), blob(body, [0.08, 0.14, 0.08], [0.15, 1.38, -0.03]));
+
+  const eyeL = makeEye(kit, head, [-0.3, 0.76, 0.66]);
+  const eyeR = makeEye(kit, head, [0.3, 0.76, 0.66]);
+  const browL = blob(ink, [0.13, 0.025, 0.03], [-0.3, 1.03, 0.6]);
+  const browR = blob(ink, [0.13, 0.025, 0.03], [0.3, 1.03, 0.6]);
+  head.add(browL, browR);
+
+  const cheekMat = new THREE.MeshBasicMaterial({ color: '#ff8fa3', transparent: true, opacity: 0.2, depthWrite: false });
+  head.add(blob(cheekMat, [0.12, 0.08, 0.04], [-0.53, 0.43, 0.6]), blob(cheekMat, [0.12, 0.08, 0.04], [0.53, 0.43, 0.6]));
+
+  const beakTop = blob(beak, [0.4, 0.12, 0.3], [0, 0.4, 0.8]);
+  head.add(beakTop);
+  // Lower beak hinges at its back edge and swings down when the mouth opens
+  const jaw = new THREE.Group();
+  jaw.position.set(0, 0.33, 0.62);
+  jaw.add(blob(beak, [0.34, 0.08, 0.26], [0, -0.01, 0.18]));
+  head.add(jaw);
+  // Grin line along the beak: flat at rest, curls up into a U when you smile
+  const grin = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.018, 8, 24, Math.PI), toon('#b5470f', { side: THREE.DoubleSide }));
+  grin.rotation.z = Math.PI;
+  grin.position.set(0, 0.36, 1.06);
+  head.add(grin);
+
+  root.add(head);
+  addShadow(root, -1.78);
+
+  return {
+    root, bodyGroup, head, eyeL, eyeR, browL, browR, browY: 1.03, cheekMat, armL, armR, armRest: 0.35,
+    update(f, ease) {
+      beakTop.scale.x = ease(beakTop.scale.x, 0.4 * (1 + f.smile * 0.25));
+      grin.scale.y = ease(grin.scale.y, 0.08 + f.smile * 0.9 - f.browDown * 0.3);
+      grin.scale.x = ease(grin.scale.x, 0.85 + f.smile * 0.35);
+      grin.visible = f.mouthOpen < 0.35; // hide while talking so it doesn't clip the open beak
+      jaw.rotation.x = ease(jaw.rotation.x, clamp(f.mouthOpen, 0, 1) * 0.65);
+    },
+  };
+}

@@ -73,3 +73,16 @@ input, select { padding: 8px; border-radius: 10px; border: 1px solid #cfd8d6; fo
 .fd-clip button { padding: 1px 6px; font-size: 11px; }
 .fd-note { font-size: 11px; background: #eef4ff; border-radius: 6px; padding: 4px 6px; margin: 4px 0; }
 .fd-name { width: 80px; padding: 2px 6px; font-size: 12px; }
+
+/* Character editor (P1 add-on) */
+.ce-layout { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+.ce-preview { flex: 0 0 auto; background: #eef5f3; border-radius: 16px; padding: 8px; }
+.ce-controls { flex: 1 1 300px; min-width: 260px; }
+.ce-row { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.ce-label { width: 90px; font-size: 13px; color: #4b5b58; }
+.ce-swatches, .ce-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ce-swatch { width: 26px; height: 26px; border-radius: 50%; padding: 0; border: 2px solid #fff; box-shadow: 0 0 0 1px #c9d6d2; }
+.ce-swatch.on { box-shadow: 0 0 0 3px #2f8f78; }
+.ce-chips button { padding: 3px 10px; font-size: 13px; }
+.ce-chips button.on { background: #2f8f78; color: #fff; border-color: #2f8f78; }
+.ce-swatches input[type=color] { width: 30px; height: 28px; padding: 0; border: none; background: none; }

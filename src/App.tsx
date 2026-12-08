@@ -4,6 +4,7 @@ import type { CheckInEntry } from './contracts';
 import { useExpressionStream } from './face/useExpressionStream'; // P1
 import { FaceDebug } from './face/FaceDebug';                      // P1 (?debug or press d)
 import { LIGHTING_HINT } from './face/lighting';                   // P1
+import { CharacterEditor } from './pet3d/CharacterEditor';          // P1 add-on: custom characters
 import { PetView as Pet, PetStyleToggle } from './pet3d/PetView';  // P2 2D pet or 3D duck
 import { CheckIn } from './checkin/CheckIn';                        // P3
 import { Timeline, TrendCard } from './checkin/Timeline';           // P3
@@ -14,7 +15,7 @@ import { ReachOut } from './safety/ReachOut';                       // P5
 import { Consent, PrivacySettings } from './safety/Consent';        // P5
 import { load, save } from './storage';
 
-type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'privacy';
+type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'privacy' | 'character';
 
 export function App() {
   const face = useExpressionStream();
@@ -28,7 +29,7 @@ export function App() {
 
   if (!consented) return <main><Consent onAccept={() => { save('consent', true); setConsented(true); }} /></main>;
 
-  const nav: [Screen, string][] = [['home', 'Pet'], ['checkin', 'Check-in'], ['timeline', 'Timeline'], ['call', 'Call'], ['reach', 'Reach out'], ['privacy', 'Privacy']];
+  const nav: [Screen, string][] = [['home', 'Pet'], ['checkin', 'Check-in'], ['timeline', 'Timeline'], ['call', 'Call'], ['character', 'Character'], ['reach', 'Reach out'], ['privacy', 'Privacy']];
 
   return (
     <main>
@@ -82,6 +83,7 @@ export function App() {
       )}
       {screen === 'call' && <CallRoom myFrame={face.frame} subscribe={face.subscribe} />}
       {screen === 'reach' && <ReachOut crisis={crisis} onCallAsPet={() => setScreen('call')} />}
+      {screen === 'character' && <CharacterEditor frame={face.frame} onDone={() => setScreen('home')} />}
       {screen === 'privacy' && <PrivacySettings onDeleted={() => { setEntries([]); setConsented(false); }} />}
     </main>
   );
