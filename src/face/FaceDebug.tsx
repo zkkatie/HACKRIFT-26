@@ -157,6 +157,8 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
 
       <Bar label="smile" value={f.smile} />
       <Bar label="mouth open" value={f.mouthOpen} />
+      <Bar label="mouth wide" value={f.mouthWide ?? 0} />
+      <Bar label="lips rounded" value={f.mouthPucker ?? 0} />
       <Bar label="blink L" value={f.blinkL} />
       <Bar label="blink R" value={f.blinkR} />
       <Bar label="brow up" value={f.browUp} />

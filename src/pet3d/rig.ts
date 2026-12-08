@@ -162,7 +162,8 @@ export function animate(d: Rig, f: ExpressionFrame, away: boolean, t: number, k:
   } else {
     d.root.scale.set(1, 1, 1);
   }
-  d.update(f, ease);
+  const mouthEase = 1 - (1 - k) ** 2.5;
+  d.update(f, (cur, target) => cur + (target - cur) * mouthEase);
 }
 
 const wrapA = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

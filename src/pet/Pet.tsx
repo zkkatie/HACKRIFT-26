@@ -19,10 +19,11 @@ export function Pet({ frame: f, size = 280, color = '#8fd3c8', showPresence = tr
   const eyeOpenR = 1 - f.blinkR * 0.95;
   const pupilX = f.gazeX * 7, pupilY = -f.gazeY * 5;
 
-  // Mouth: smile bends the curve up, mouthOpen drops the lower lip.
-  const curve = 6 + f.smile * 22 - f.browDown * 6;
-  const open = f.mouthOpen * 22;
-  const mouth = `M 75 135 Q 100 ${135 + curve} 125 135 Q 100 ${135 + curve + open} 75 135 Z`;
+  const pucker = f.mouthPucker ?? 0, wide = f.mouthWide ?? 0;
+  const halfWidth = 21 + f.smile * 9 + wide * 13 - pucker * 13;
+  const curve = 5 + f.smile * 14 - f.browDown * 6;
+  const open = f.mouthOpen * (37 - wide * 13 + pucker * 5);
+  const mouth = `M ${100 - halfWidth} 135 Q 100 ${135 + curve - open * 0.5} ${100 + halfWidth} 135 Q 100 ${135 + curve + open} ${100 - halfWidth} 135 Z`;
 
   const browY = 72 - f.browUp * 8 + f.browDown * 4;
   const browTilt = f.browDown * 8 - f.browUp * 4;
@@ -53,7 +54,7 @@ export function Pet({ frame: f, size = 280, color = '#8fd3c8', showPresence = tr
           <circle cx={pupilX} cy={pupilY} r="7" fill="#2d3a3a" />
         </g>
         {/* mouth */}
-        <path d={mouth} fill="#5b2a35" />
+        <path d={mouth} fill="#5b2a35" stroke={open < 1 ? '#5b2a35' : undefined} strokeWidth={2} />
       </g>
     </svg>
   );

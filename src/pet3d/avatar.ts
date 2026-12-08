@@ -234,6 +234,7 @@ export function buildAvatar(a: AvatarConfig): Rig {
   lip.rotation.z = Math.PI;
   // Talking mouth: an oval that changes shape with your lips ("ah" tall, "ee" wide, "oo" small and round)
   const talk = new THREE.Mesh(new THREE.CircleGeometry(0.125, 32), new THREE.MeshBasicMaterial({ color: '#4a1d26' }));
+  talk.name = 'speech-mouth';
   const talkTeeth = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.04), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
   const lipRing = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.025, 8, 28), toon('#b5606c'));
   talk.position.z = 0.001; talkTeeth.position.z = 0.004; lipRing.position.z = 0.002;
@@ -268,9 +269,9 @@ export function buildAvatar(a: AvatarConfig): Rig {
       const smile = clamp(f.smile, 0, 1), open = clamp(f.mouthOpen, 0, 1);
       const pucker = clamp(f.mouthPucker ?? 0, 0, 1), wide = clamp(f.mouthWide ?? 0, 0, 1);
       const frown = clamp(f.browDown - smile, 0, 1);
-      // Which mouth to draw: rounded lips or talking without a big smile -> the oval; smiling -> the grin.
-      const talking = pucker > 0.3 || (open > 0.12 && smile < 0.35);
-      const grinning = !talking && Math.max(smile, open) > 0.08;
+      // An opening can occur while smiling or stretching the lips. Puckering alone keeps them closed.
+      const talking = open > 0.065;
+      const grinning = !talking && smile > 0.12 && pucker < 0.4;
 
       // Grin (D shape): width grows with the smile, depth with how open the mouth is.
       inside.visible = grinning;
@@ -282,19 +283,22 @@ export function buildAvatar(a: AvatarConfig): Rig {
       tongue.scale.set(inside.scale.x, Math.min(1, inside.scale.y), 1);
 
       // Talking oval: "ah" = tall, "ee" = wide and flat, "oo/o" = small and round with lips pushed out.
-      talk.visible = talkTeeth.visible = talking;
+      talk.visible = talking;
       lipRing.visible = talking && pucker > 0.3;
-      const tw = clamp(0.75 + wide * 0.8 + smile * 0.3 - pucker * 0.45, 0.3, 1.6);
-      const th = clamp(0.12 + open * 1.4 + pucker * 0.35 - wide * 0.15, 0.08, 1.4);
+      const tw = clamp(0.7 + wide * 0.8 + smile * 0.25 - pucker * 0.48, 0.25, 1.65);
+      const tall = open * (1.35 - wide * 0.55);
+      const th = clamp(0.08 + tall + pucker * open * 0.35, 0.08, 1.4);
       talk.scale.x = ease(talk.scale.x, tw);
       talk.scale.y = ease(talk.scale.y, th);
       lipRing.scale.set(talk.scale.x * 1.05, talk.scale.y * 1.05, 1);
       talkTeeth.scale.x = talk.scale.x;
-      talkTeeth.position.y = talk.scale.y * 0.1 - 0.02;   // upper teeth sit along the top edge
-      talkTeeth.visible = talking && wide + open > 0.25 && pucker < 0.5;
+      talkTeeth.position.y = talk.scale.y * 0.07;
+      talkTeeth.scale.y = Math.min(1, talk.scale.y * 1.6);
+      talkTeeth.visible = talking && open > 0.12 && wide + smile > 0.3 && pucker < 0.5;
 
       // Closed lip line: slight smile at rest, flips into a frown
       lip.visible = !talking && !grinning;
+      lip.scale.x = ease(lip.scale.x, 1 + wide * 0.25 - pucker * 0.5);
       lip.scale.y = ease(lip.scale.y, clamp(0.3 - frown * 0.9, -0.6, 0.4) || 0.001);
     },
   };

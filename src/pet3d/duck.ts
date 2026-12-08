@@ -38,6 +38,7 @@ export function buildDuck(bodyColor = '#ffd84d'): Rig {
   head.add(beakTop);
   // Lower beak hinges at its back edge and swings down when the mouth opens
   const jaw = new THREE.Group();
+  jaw.name = 'lower-beak';
   jaw.position.set(0, 0.33, 0.62);
   jaw.add(blob(beak, [0.34, 0.08, 0.26], [0, -0.01, 0.18]));
   head.add(jaw);
@@ -54,14 +55,15 @@ export function buildDuck(bodyColor = '#ffd84d'): Rig {
     root, bodyGroup, head, eyeL, eyeR, browL, browR, browY: 1.03, cheekMat, armL, armR, armRest: 0.35,
     update(f, ease) {
       // Beak follows lip shape: wider for "ee", narrower and pushed out for "oo".
-      const pucker = f.mouthPucker ?? 0, wide = f.mouthWide ?? 0;
+      const pucker = f.mouthPucker ?? 0, wide = f.mouthWide ?? 0, open = clamp(f.mouthOpen, 0, 1);
       beakTop.scale.x = ease(beakTop.scale.x, 0.4 * (1 + f.smile * 0.25 + wide * 0.25 - pucker * 0.3));
       beakTop.scale.z = ease(beakTop.scale.z, 0.3 * (1 + pucker * 0.35));
       jaw.scale.x = ease(jaw.scale.x, 1 + wide * 0.25 - pucker * 0.3);
       grin.scale.y = ease(grin.scale.y, 0.08 + f.smile * 0.9 - f.browDown * 0.3);
       grin.scale.x = ease(grin.scale.x, 0.85 + f.smile * 0.35);
-      grin.visible = f.mouthOpen < 0.35; // hide while talking so it doesn't clip the open beak
-      jaw.rotation.x = ease(jaw.rotation.x, clamp(f.mouthOpen, 0, 1) * 0.65);
+      grin.visible = open < 0.2; // hide before it crosses the opening
+      jaw.position.y = ease(jaw.position.y, 0.33 - open * 0.08);
+      jaw.rotation.x = ease(jaw.rotation.x, open * 0.82);
     },
   };
 }

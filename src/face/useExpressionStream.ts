@@ -297,14 +297,16 @@ export function useExpressionStream() {
         if (!cats) {
           filter.reset();
           away = steadyAway(away, true, ts);
-          prev = { ...prev, t: ts, faceFound: false, lookingAway: away.away, gesture, arms, handToFace };
+          prev = { ...prev, t: ts, faceFound: false, mouthOpen: 0, mouthWide: 0, mouthPucker: 0,
+            lookingAway: away.away, gesture, arms, handToFace };
           emit(prev);
           return;
         }
         const bs: Record<string, number> = {};
         for (const c of cats) bs[c.categoryName] = c.score;
         const tune = tuningRef.current;
-        const raw = toFrame(bs, res.facialTransformationMatrixes?.[who]?.data, ts, tune);
+        const raw = toFrame(bs, res.facialTransformationMatrixes?.[who]?.data, ts, tune,
+          res.faceLandmarks[who], input.videoWidth / Math.max(1, input.videoHeight));
         collectRef.current?.frames.push(raw);
 
         const next = filter.apply(applyCalibration(raw, calibRef.current, tune));

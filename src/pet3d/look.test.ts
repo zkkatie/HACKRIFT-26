@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PRESETS, sanitizeLook } from './avatarConfig';
 import { boost, exaggerate } from './exaggerate';
 import { NEUTRAL_FRAME } from '../contracts';
+import { buildAvatar } from './avatar';
+import { buildDuck } from './duck';
 
 describe('sanitizeLook', () => {
   it('accepts the duck and every preset', () => {
@@ -26,6 +28,24 @@ describe('exaggerate', () => {
     expect(boost(0.35, 0.08, 0.55)).toBeGreaterThan(0.75);
     expect(boost(1, 0.08, 0.55)).toBe(1);
     expect(exaggerate({ ...NEUTRAL_FRAME, smile: 0.4 }).smile).toBeGreaterThan(0.8);
+  });
+
+  it('keeps a quiet nonrounded syllable readable on the avatar and duck', () => {
+    const avatar = buildAvatar({ ...PRESETS[0], stripes: false });
+    const duck = buildDuck();
+    const target = (_current: number, value: number) => value;
+    const speech = exaggerate({ ...NEUTRAL_FRAME, faceFound: true, smile: 0.34, mouthOpen: 0.065, mouthWide: 0.35 });
+    const mouth = avatar.head.getObjectByName('speech-mouth')!;
+    const beak = duck.head.getObjectByName('lower-beak')!;
+    avatar.update(speech, target);
+    duck.update(speech, target);
+    expect(mouth.visible).toBe(true);
+    expect(mouth.scale.x).toBeGreaterThan(mouth.scale.y);
+    expect(beak.rotation.x).toBeGreaterThan(0.1);
+    avatar.update(exaggerate({ ...NEUTRAL_FRAME, mouthPucker: 0.7 }), target);
+    duck.update(NEUTRAL_FRAME, target);
+    expect(mouth.visible).toBe(false);
+    expect(beak.rotation.x).toBe(0);
   });
 });
 

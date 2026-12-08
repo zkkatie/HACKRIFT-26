@@ -48,7 +48,24 @@ export function isLookingAway(f: LookInputs, tune: FaceTuning = DEFAULT_TUNING, 
   return Math.abs(side) > tune.awaySide || vertical > tune.awayUp || vertical < -tune.awayDown || eyesClosed;
 }
 
-export function toFrame(bs: Blendshapes, matrix: ArrayLike<number> | undefined, t: number, tune: FaceTuning = DEFAULT_TUNING): ExpressionFrame {
+type Point = { x: number; y: number };
+
+/** Measure the inner lip gap and width relative to the outer eye corners. */
+function lipGeometry(points: readonly Point[], aspect: number) {
+  const distance = (a: number, b: number) => {
+    const left = points[a], right = points[b];
+    return left && right ? Math.hypot((left.x - right.x) * aspect, left.y - right.y) : NaN;
+  };
+  const eyeSpan = distance(33, 263);
+  const gap = distance(13, 14) / eyeSpan;
+  const width = distance(78, 308) / eyeSpan;
+  if (eyeSpan > 0.02 && Number.isFinite(gap) && Number.isFinite(width)) return { gap, width };
+}
+
+export function toFrame(
+  bs: Blendshapes, matrix: ArrayLike<number> | undefined, t: number, tune: FaceTuning = DEFAULT_TUNING,
+  points?: readonly Point[], aspect = 1,
+): ExpressionFrame {
   const g = (k: string) => bs[k] ?? 0;
   const { yaw, pitch, roll } = headAngles(matrix, tune);
 
@@ -56,15 +73,22 @@ export function toFrame(bs: Blendshapes, matrix: ArrayLike<number> | undefined, 
   const gazeX = clamp(tune.signGazeX * ((g('eyeLookOutRight') + g('eyeLookInLeft')) - (g('eyeLookOutLeft') + g('eyeLookInRight'))) / 2, -1, 1);
   const [blinkL, blinkR] = tune.swapEyes ? [g('eyeBlinkRight'), g('eyeBlinkLeft')] : [g('eyeBlinkLeft'), g('eyeBlinkRight')];
   const gazeY = clamp(((g('eyeLookUpLeft') + g('eyeLookUpRight')) - (g('eyeLookDownLeft') + g('eyeLookDownRight'))) / 2, -1, 1);
+  const lips = points && lipGeometry(points, aspect);
+  const jaw = clamp(g('jawOpen') - 0.65 * g('mouthClose'));
+  const lipOpen = lips ? clamp((lips.gap - 0.015) / 0.24) : 0;
+  // The inner lip gap picks up small syllables and keeps pressed lips shut even when the jaw drops.
+  const mouthOpen = lips ? Math.max(lipOpen, jaw * clamp((lips.gap - 0.015) / 0.035)) : jaw;
+  const stretch = 0.85 * (g('mouthStretchLeft') + g('mouthStretchRight'));
+  const seenWidth = lips ? clamp((lips.width - 0.42) / 0.24) * clamp(lipOpen / 0.12) : 0;
 
   const f: ExpressionFrame = {
     t,
     faceFound: true,
     smile: clamp((g('mouthSmileLeft') + g('mouthSmileRight')) / 2),
-    mouthOpen: clamp(g('jawOpen')),
+    mouthOpen,
     // Mouth shapes for lip-sync: "oo/o" pushes the lips forward, "ee" stretches them sideways.
-    mouthPucker: clamp(Math.max(g('mouthPucker'), g('mouthFunnel') * 1.2)),
-    mouthWide: clamp((g('mouthStretchLeft') + g('mouthStretchRight')) / 2 * 1.5),
+    mouthPucker: clamp(Math.max(g('mouthPucker'), g('mouthFunnel') * 0.85)),
+    mouthWide: clamp(Math.max(stretch, seenWidth)),
     blinkL: clamp(blinkL),
     blinkR: clamp(blinkR),
     browUp: clamp(g('browInnerUp')),
@@ -184,7 +208,8 @@ const FILTERED = ['smile', 'mouthOpen', 'mouthPucker', 'mouthWide', 'browUp', 'b
 
 /** Smooths every continuous channel of an ExpressionFrame. Blinks stay raw so they look snappy. */
 export class ExpressionFilter {
-  private f = Object.fromEntries(FILTERED.map(k => [k, new OneEuro()])) as Record<(typeof FILTERED)[number], OneEuro>;
+  // Mouth channels need to follow short syllables. Head pose and brows still get heavier smoothing.
+  private f = Object.fromEntries(FILTERED.map(k => [k, k.startsWith('mouth') ? new OneEuro(5, 0.8) : new OneEuro()])) as Record<(typeof FILTERED)[number], OneEuro>;
 
   apply(frame: ExpressionFrame): ExpressionFrame {
     if (!frame.faceFound) return frame;

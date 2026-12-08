@@ -19,9 +19,9 @@ export function exaggerate(f: ExpressionFrame): ExpressionFrame {
     // Brows are smaller signals and thick spectacle frames can hide them, so boost them too.
     browUp: boost(f.browUp, 0.06, 0.5),
     browDown: boost(f.browDown, 0.08, 0.5),
-    mouthOpen: boost(f.mouthOpen, 0.04, 0.6),
-    mouthPucker: boost(f.mouthPucker ?? 0, 0.12, 0.6),
-    mouthWide: boost(f.mouthWide ?? 0, 0.1, 0.55),
+    mouthOpen: boost(f.mouthOpen, 0.025, 0.52),
+    mouthPucker: boost(f.mouthPucker ?? 0, 0.16, 0.72),
+    mouthWide: boost(f.mouthWide ?? 0, 0.08, 0.58),
     ...sharpenEyes(f.blinkL, f.blinkR),
   };
 }

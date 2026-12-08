@@ -52,6 +52,46 @@ describe('toFrame', () => {
   });
 });
 
+describe('speech landmarks', () => {
+  const landmarks = (gap: number, width: number, aspect = 1.5, scale = 1) => {
+    const points: { x: number; y: number }[] = [];
+    points[33] = { x: 0.3, y: 0.35 };
+    points[263] = { x: 0.3 + 0.3 * scale / aspect, y: 0.35 };
+    points[13] = { x: 0.4, y: 0.55 };
+    points[14] = { x: 0.4, y: 0.55 + gap * 0.3 * scale };
+    points[78] = { x: 0.35, y: 0.55 };
+    points[308] = { x: 0.35 + width * 0.3 * scale / aspect, y: 0.55 };
+    return points;
+  };
+
+  it('picks up quiet speech and an ee shape even with weak jaw and stretch scores', () => {
+    const quiet = { jawOpen: 0.03 };
+    const ee = toFrame(quiet, undefined, 0, DEFAULT_TUNING, landmarks(0.045, 0.62), 1.5);
+    expect(ee.mouthOpen).toBeGreaterThan(0.1);
+    expect(ee.mouthWide).toBeGreaterThan(0.75);
+    expect(ee.mouthPucker).toBe(0);
+    const ah = toFrame(quiet, undefined, 0, DEFAULT_TUNING, landmarks(0.18, 0.44), 1.5);
+    expect(ah.mouthOpen).toBeGreaterThan(ee.mouthOpen * 3);
+    expect(ah.mouthWide).toBeLessThan(ee.mouthWide!);
+  });
+
+  it('preserves rounded vowels and closes pressed lips even with the jaw lowered', () => {
+    const rounded = toFrame({ mouthPucker: 0.7 }, undefined, 0, DEFAULT_TUNING, landmarks(0.08, 0.24), 1.5);
+    expect(rounded.mouthOpen).toBeGreaterThan(0.2);
+    expect(rounded.mouthPucker).toBeCloseTo(0.7);
+    expect(rounded.mouthWide).toBe(0);
+    expect(toFrame({ jawOpen: 0.3 }, undefined, 0, DEFAULT_TUNING, landmarks(0.009, 0.5), 1.5).mouthOpen).toBe(0);
+  });
+
+  it('compensates for aspect ratio and camera distance and falls back to the jaw without landmarks', () => {
+    const near = toFrame({}, undefined, 0, DEFAULT_TUNING, landmarks(0.075, 0.59, 1, 1), 1);
+    const far = toFrame({}, undefined, 0, DEFAULT_TUNING, landmarks(0.075, 0.59, 1.8, 0.5), 1.8);
+    expect(far.mouthOpen).toBeCloseTo(near.mouthOpen);
+    expect(far.mouthWide).toBeCloseTo(near.mouthWide!);
+    expect(toFrame({ jawOpen: 0.2 }, undefined, 0, DEFAULT_TUNING, []).mouthOpen).toBeCloseTo(0.2);
+  });
+});
+
 describe('isLookingAway', () => {
   it('catches a small head turn plus a small eye turn together', () => {
     // 0.2 rad head + eyes half way: neither alone is past the 0.3 limit, together they are.
@@ -126,6 +166,16 @@ describe('OneEuro', () => {
 });
 
 describe('ExpressionFilter', () => {
+  it('passes a short syllable without making head tracking as sensitive', () => {
+    const filter = new ExpressionFilter();
+    filter.apply(frame({ t: 0 }));
+    const syllable = filter.apply(frame({ t: 33, mouthOpen: 0.16, headYaw: 0.16 }));
+    expect(syllable.mouthOpen).toBeGreaterThan(0.08);
+    expect(syllable.headYaw).toBeLessThan(0.05);
+    const closed = filter.apply(frame({ t: 66 }));
+    expect(closed.mouthOpen).toBeLessThan(syllable.mouthOpen * 0.55);
+  });
+
   it('keeps blinks raw and passes no-face frames through', () => {
     const fl = new ExpressionFilter();
     fl.apply(frame({ t: 0, blinkL: 0 }));
