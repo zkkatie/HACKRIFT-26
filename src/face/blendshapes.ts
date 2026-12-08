@@ -1,46 +1,54 @@
 // P1: pure mapping from MediaPipe output -> ExpressionFrame. Kept pure so it is unit-testable.
 import type { ExpressionFrame } from '../contracts';
+import { DEFAULT_TUNING, type FaceTuning } from './tuning';
 
 export type Blendshapes = Record<string, number>;
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 
 /**
- * Sign fixes for head pose. Open the app with ?debug and check:
- *   turn head to YOUR right -> yaw goes +,  look up -> pitch goes +,  tilt head to YOUR right -> roll goes +.
- * If one goes the wrong way, flip its sign here (1 -> -1). Nothing else needs to change.
+ * Head rotation (radians) from MediaPipe's 4x4 facial transformation matrix (column-major).
+ * Signs: turn to YOUR right -> yaw +, look up -> pitch +, tilt to YOUR right -> roll +.
+ * If one is backwards on a real webcam, flip it in the debug panel (or DEFAULT_TUNING).
  */
-export const HEAD_SIGN = { yaw: 1, pitch: 1, roll: 1 };
-
-/** Head rotation (radians) from MediaPipe's 4x4 facial transformation matrix (column-major). */
-export function headAngles(m: ArrayLike<number> | undefined) {
+export function headAngles(m: ArrayLike<number> | undefined, tune: FaceTuning = DEFAULT_TUNING) {
   if (!m) return { yaw: 0, pitch: 0, roll: 0 };
   const r00 = m[0], r10 = m[1], r20 = m[2], r21 = m[6], r22 = m[10];
   return {
-    yaw: HEAD_SIGN.yaw * Math.asin(clamp(-r20, -1, 1)),
-    pitch: HEAD_SIGN.pitch * Math.atan2(r21, r22),
-    roll: HEAD_SIGN.roll * Math.atan2(r10, r00),
+    yaw: tune.signYaw * Math.asin(clamp(-r20, -1, 1)),
+    pitch: tune.signPitch * Math.atan2(r21, r22),
+    roll: tune.signRoll * Math.atan2(r10, r00),
   };
 }
 
-// "Looking away" thresholds, measured from the user's calibrated neutral pose.
-export const LOOK_AWAY_YAW = 0.45;   // ~26 deg
-export const LOOK_AWAY_PITCH = 0.4;  // ~23 deg
-export const LOOK_AWAY_GAZE = 0.55;
+type LookInputs = Pick<ExpressionFrame, 'headYaw' | 'headPitch' | 'gazeX' | 'gazeY' | 'blinkL' | 'blinkR'>;
 
-export function isLookingAway(yaw: number, pitch: number, gazeX: number): boolean {
-  return Math.abs(yaw) > LOOK_AWAY_YAW || Math.abs(pitch) > LOOK_AWAY_PITCH || Math.abs(gazeX) > LOOK_AWAY_GAZE;
+/**
+ * Where the person is actually looking, combining head and eyes (radians from their neutral pose).
+ * A 15 deg head turn plus a 15 deg eye turn is clearly off-screen even though neither is big alone.
+ */
+export function lookDirection(f: LookInputs, tune: FaceTuning = DEFAULT_TUNING) {
+  return {
+    side: f.headYaw + tune.eyeWeightX * f.gazeX,
+    vertical: f.headPitch + tune.eyeWeightY * f.gazeY,
+  };
 }
 
-export function toFrame(bs: Blendshapes, matrix: ArrayLike<number> | undefined, t: number): ExpressionFrame {
+export function isLookingAway(f: LookInputs, tune: FaceTuning = DEFAULT_TUNING): boolean {
+  const { side, vertical } = lookDirection(f, tune);
+  const eyesClosed = tune.eyesClosedIsAway && f.blinkL > 0.7 && f.blinkR > 0.7;
+  return Math.abs(side) > tune.awaySide || vertical > tune.awayUp || vertical < -tune.awayDown || eyesClosed;
+}
+
+export function toFrame(bs: Blendshapes, matrix: ArrayLike<number> | undefined, t: number, tune: FaceTuning = DEFAULT_TUNING): ExpressionFrame {
   const g = (k: string) => bs[k] ?? 0;
-  const { yaw, pitch, roll } = headAngles(matrix);
+  const { yaw, pitch, roll } = headAngles(matrix, tune);
 
   // Subject's own left/right. Looking to their right = right eye "out" + left eye "in".
   const gazeX = clamp(((g('eyeLookOutRight') + g('eyeLookInLeft')) - (g('eyeLookOutLeft') + g('eyeLookInRight'))) / 2, -1, 1);
   const gazeY = clamp(((g('eyeLookUpLeft') + g('eyeLookUpRight')) - (g('eyeLookDownLeft') + g('eyeLookDownRight'))) / 2, -1, 1);
 
-  return {
+  const f: ExpressionFrame = {
     t,
     faceFound: true,
     smile: clamp((g('mouthSmileLeft') + g('mouthSmileRight')) / 2),
@@ -51,8 +59,9 @@ export function toFrame(bs: Blendshapes, matrix: ArrayLike<number> | undefined, 
     browDown: clamp((g('browDownLeft') + g('browDownRight')) / 2),
     gazeX, gazeY,
     headYaw: yaw, headPitch: pitch, headRoll: roll,
-    lookingAway: isLookingAway(yaw, pitch, gazeX),
+    lookingAway: false,
   };
+  return { ...f, lookingAway: isLookingAway(f, tune) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -92,18 +101,17 @@ export function computeCalibration(frames: ExpressionFrame[]): Calibration {
 /** Re-scale v so the user's resting level reads 0 and full intensity still reads 1. */
 const rebase = (v: number, rest: number) => clamp((v - rest) / (1 - rest));
 
-export function applyCalibration(f: ExpressionFrame, c: Calibration): ExpressionFrame {
+export function applyCalibration(f: ExpressionFrame, c: Calibration, tune: FaceTuning = DEFAULT_TUNING): ExpressionFrame {
   if (!f.faceFound) return f;
-  const headYaw = f.headYaw - c.yaw, headPitch = f.headPitch - c.pitch, headRoll = f.headRoll - c.roll;
-  const gazeX = clamp(f.gazeX - c.gazeX, -1, 1), gazeY = clamp(f.gazeY - c.gazeY, -1, 1);
-  return {
+  const out: ExpressionFrame = {
     ...f,
     smile: rebase(f.smile, c.smile),
     browUp: rebase(f.browUp, c.browUp),
     browDown: rebase(f.browDown, c.browDown),
-    gazeX, gazeY, headYaw, headPitch, headRoll,
-    lookingAway: isLookingAway(headYaw, headPitch, gazeX),
+    gazeX: clamp(f.gazeX - c.gazeX, -1, 1), gazeY: clamp(f.gazeY - c.gazeY, -1, 1),
+    headYaw: f.headYaw - c.yaw, headPitch: f.headPitch - c.pitch, headRoll: f.headRoll - c.roll,
   };
+  return { ...out, lookingAway: isLookingAway(out, tune) };
 }
 
 // ---------------------------------------------------------------------------------------------

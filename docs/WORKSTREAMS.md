@@ -3,8 +3,9 @@
 Scaffold works end to end. Each person owns a folder; search `TODO(P#)` for your starting points.
 
 ## P1: Face tracking (`src/face/`)
-- [ ] Verify head-pose signs on a real webcam: open `?debug` (or press `d`), flip `HEAD_SIGN` if needed
-- [ ] Tune `LOOK_AWAY_*` thresholds and the smoothing alpha with the debug panel
+- [ ] Verify head-pose signs on a real webcam: `?debug` (or press `d`) → Tuning → flip boxes
+- [ ] Tune look-away sliders on the demo laptops, then copy the values into `DEFAULT_TUNING` (`face/tuning.ts`)
+- [x] Look-away uses head + eyes combined, extra-sensitive downward, eyes closed counts
 - [x] Self-host the MediaPipe wasm + model (`public/mediapipe`), CDN only as backup
 - [x] Neutral-face calibration (auto on first camera start, "Recalibrate" in the debug panel)
 - [x] Steady look-away (no flicker on quick glances), GPU → CPU fallback, 30 fps cap

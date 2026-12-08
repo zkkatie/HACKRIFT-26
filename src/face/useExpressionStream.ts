@@ -6,9 +6,10 @@ import type { ExpressionFrame } from '../contracts';
 import { NEUTRAL_FRAME } from '../contracts';
 import { load, save } from '../storage';
 import {
-  applyCalibration, computeCalibration, INITIAL_AWAY, NO_CALIBRATION, smooth, steadyAway, toFrame,
+  applyCalibration, computeCalibration, INITIAL_AWAY, isLookingAway, NO_CALIBRATION, smooth, steadyAway, toFrame,
   type Calibration,
 } from './blendshapes';
+import { DEFAULT_TUNING, loadTuning, saveTuning, type FaceTuning } from './tuning';
 
 // Self-hosted first (works without venue wifi), CDN as backup. Keep the CDN version in sync with package.json.
 const BASE = import.meta.env.BASE_URL;
@@ -66,6 +67,9 @@ export function useExpressionStream() {
   const listeners = useRef(new Set<Listener>());
   const stopRef = useRef<() => void>(() => {});
   const calibRef = useRef<Calibration>(calibration ?? NO_CALIBRATION);
+  const [tuning, setTuningState] = useState<FaceTuning>(loadTuning);
+  const tuningRef = useRef<FaceTuning>(tuning);
+  const liveRef = useRef(false); // calibration only runs on a real camera
   // Raw frames collected while calibrating; null when not calibrating.
   const collectRef = useRef<{ until: number; frames: ExpressionFrame[]; auto: boolean } | null>(null);
 
@@ -86,6 +90,21 @@ export function useExpressionStream() {
     setCalibrating(true);
   }, []);
 
+  /** Change tracking knobs live (debug panel). Flipping a head axis invalidates the calibration, so redo it. */
+  const setTuning = useCallback((patch: Partial<FaceTuning>) => {
+    const prev = tuningRef.current;
+    const next = { ...prev, ...patch };
+    tuningRef.current = next;
+    setTuningState(next);
+    saveTuning(next);
+    if (next.signYaw !== prev.signYaw || next.signPitch !== prev.signPitch || next.signRoll !== prev.signRoll) {
+      calibRef.current = NO_CALIBRATION;
+      if (liveRef.current) calibrate();
+    }
+  }, [calibrate]);
+
+  const resetTuning = useCallback(() => setTuning(DEFAULT_TUNING), [setTuning]);
+
   const resetCalibration = useCallback(() => {
     calibRef.current = NO_CALIBRATION;
     setCalibration(null);
@@ -98,14 +117,14 @@ export function useExpressionStream() {
     let raf = 0;
     const loop = () => {
       const t = performance.now(), s = t / 1000;
-      emit({
+      const f: ExpressionFrame = {
         ...NEUTRAL_FRAME, t, faceFound: true,
         smile: (Math.sin(s * 0.7) + 1) / 2,
         mouthOpen: Math.max(0, Math.sin(s * 2.1)) * 0.3,
         blinkL: s % 4 < 0.15 ? 1 : 0, blinkR: s % 4 < 0.15 ? 1 : 0,
         gazeX: Math.sin(s * 0.5) * 0.6, headRoll: Math.sin(s * 0.3) * 0.2,
-        lookingAway: Math.sin(s * 0.5) > 0.9,
-      });
+      };
+      emit({ ...f, lookingAway: isLookingAway(f, tuningRef.current) });
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -134,6 +153,7 @@ export function useExpressionStream() {
       video.srcObject = stream; video.muted = true; video.playsInline = true;
       await video.play();
       setStatus('live'); setEngine(info);
+      liveRef.current = true;
 
       const liveStream = stream;
       const startedAt = performance.now();
@@ -176,16 +196,18 @@ export function useExpressionStream() {
         }
         const bs: Record<string, number> = {};
         for (const c of cats) bs[c.categoryName] = c.score;
-        const raw = toFrame(bs, res.facialTransformationMatrixes?.[0]?.data, ts);
+        const tune = tuningRef.current;
+        const raw = toFrame(bs, res.facialTransformationMatrixes?.[0]?.data, ts, tune);
         collectRef.current?.frames.push(raw);
 
-        const next = smooth(prev, applyCalibration(raw, calibRef.current));
+        const next = smooth(prev, applyCalibration(raw, calibRef.current, tune));
         away = steadyAway(away, next.lookingAway, ts);
         prev = { ...next, lookingAway: away.away };
         emit(prev);
       };
       raf = requestAnimationFrame(loop);
       stopRef.current = () => {
+        liveRef.current = false;
         cancelAnimationFrame(raf);
         liveStream.getTracks().forEach(tr => tr.stop());
         landmarker.close();
@@ -209,6 +231,7 @@ export function useExpressionStream() {
     /** Which model source/delegate loaded, e.g. "local GPU". For the debug panel. */
     engine,
     calibrate, calibrating, calibration, resetCalibration,
+    tuning, setTuning, resetTuning,
   };
 }
 

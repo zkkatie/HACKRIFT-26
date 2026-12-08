@@ -43,3 +43,7 @@ input, select { padding: 8px; border-radius: 10px; border: 1px solid #cfd8d6; fo
 .fd-val { text-align: right; font-variant-numeric: tabular-nums; }
 .fd-away { margin: 6px 0; padding: 4px 8px; border-radius: 6px; background: #e4ebe9; text-align: center; }
 .fd-away.on { background: #f6c9cd; font-weight: 600; }
+.face-debug { max-height: calc(100vh - 24px); overflow-y: auto; }
+.fd-row input[type=range] { width: 100%; margin: 0; }
+.fd-flip { display: inline-flex; gap: 4px; align-items: center; margin-right: 8px; }
+.fd-tuning { border-top: 1px solid #e4ebe9; margin-top: 8px; padding-top: 8px; }

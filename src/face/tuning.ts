@@ -1,0 +1,38 @@
+// P1: knobs for face tracking that can be changed live from the debug panel (?debug or press d).
+// Saved on-device, so each demo laptop keeps its own tuning. Once happy, copy the values from the
+// debug panel ("Copy settings") into DEFAULT_TUNING so everyone gets them.
+import { load, save } from '../storage';
+
+export interface FaceTuning {
+  /** Flip a head axis if it moves the wrong way (1 or -1). */
+  signYaw: number; signPitch: number; signRoll: number;
+  /** How far, in radians, the combined head + eye direction can go before it counts as looking away. */
+  awaySide: number;   // left/right
+  awayUp: number;
+  awayDown: number;   // usually smaller: looking down at a phone is the classic "not here"
+  /** How much eye movement adds to head direction (radians at full eye deflection). */
+  eyeWeightX: number;
+  eyeWeightY: number;
+  /** Treat both eyes closed (longer than a blink) as not looking. */
+  eyesClosedIsAway: boolean;
+}
+
+export const DEFAULT_TUNING: FaceTuning = {
+  signYaw: 1, signPitch: 1, signRoll: 1,
+  awaySide: 0.3,   // ~17 deg
+  awayUp: 0.3,     // ~17 deg
+  awayDown: 0.22,  // ~13 deg
+  eyeWeightX: 0.6,
+  eyeWeightY: 0.4,
+  eyesClosedIsAway: true,
+};
+
+const KEY = 'face-tuning';
+
+export function loadTuning(): FaceTuning {
+  return { ...DEFAULT_TUNING, ...load<Partial<FaceTuning>>(KEY, {}) };
+}
+
+export function saveTuning(t: FaceTuning): void {
+  save(KEY, t);
+}

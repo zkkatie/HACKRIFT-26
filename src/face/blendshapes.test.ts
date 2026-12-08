@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { NEUTRAL_FRAME, type ExpressionFrame } from '../contracts';
 import {
   AWAY_AFTER_MS, BACK_AFTER_MS, INITIAL_AWAY, NO_CALIBRATION,
-  applyCalibration, computeCalibration, headAngles, smooth, steadyAway, toFrame,
+  applyCalibration, computeCalibration, headAngles, isLookingAway, smooth, steadyAway, toFrame,
 } from './blendshapes';
+import { DEFAULT_TUNING } from './tuning';
 
 /** Column-major 4x4 for R = Rz(roll) * Ry(yaw) * Rx(pitch), the convention headAngles() inverts. */
 function matrix(yaw: number, pitch: number, roll: number): number[] {
@@ -47,6 +48,30 @@ describe('toFrame', () => {
   it('flags a big head turn as looking away, a small one as not', () => {
     expect(toFrame({}, matrix(0.6, 0, 0), 0).lookingAway).toBe(true);
     expect(toFrame({}, matrix(0.1, 0, 0), 0).lookingAway).toBe(false);
+  });
+});
+
+describe('isLookingAway', () => {
+  it('catches a small head turn plus a small eye turn together', () => {
+    // 0.2 rad head + eyes half way: neither alone is past the 0.3 limit, together they are.
+    expect(isLookingAway(frame({ headYaw: 0.2 }))).toBe(false);
+    expect(isLookingAway(frame({ gazeX: 0.3 }))).toBe(false);
+    expect(isLookingAway(frame({ headYaw: 0.2, gazeX: 0.3 }))).toBe(true);
+  });
+
+  it('is more sensitive looking down (phone) than up', () => {
+    expect(isLookingAway(frame({ headPitch: -0.25 }))).toBe(true);
+    expect(isLookingAway(frame({ headPitch: 0.25 }))).toBe(false);
+  });
+
+  it('treats both eyes closed as away, unless turned off', () => {
+    expect(isLookingAway(frame({ blinkL: 1, blinkR: 1 }))).toBe(true);
+    expect(isLookingAway(frame({ blinkL: 1, blinkR: 0 }))).toBe(false);
+    expect(isLookingAway(frame({ blinkL: 1, blinkR: 1 }), { ...DEFAULT_TUNING, eyesClosedIsAway: false })).toBe(false);
+  });
+
+  it('can flip a head axis from tuning', () => {
+    expect(headAngles(matrix(0.3, 0, 0), { ...DEFAULT_TUNING, signYaw: -1 }).yaw).toBeCloseTo(-0.3, 5);
   });
 });
 
