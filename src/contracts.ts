@@ -22,7 +22,11 @@ export interface ExpressionFrame {
   headPitch: number;    // radians, + = looking up
   headRoll: number;     // radians, + = tilted right
   lookingAway: boolean; // head or eyes clearly off-screen
+  gesture?: Gesture;    // optional hand gesture (P1 add-on); absent = none. Sent over calls like the rest.
 }
+
+/** MediaPipe Gesture Recognizer's built-in gestures (minus "None"). */
+export type Gesture = 'Thumb_Up' | 'Thumb_Down' | 'Open_Palm' | 'Closed_Fist' | 'Victory' | 'Pointing_Up' | 'ILoveYou';
 
 export const NEUTRAL_FRAME: ExpressionFrame = {
   t: 0, faceFound: false, smile: 0, mouthOpen: 0, blinkL: 0, blinkR: 0,
@@ -38,6 +42,10 @@ export interface CheckInEntry {
   note?: string;         // optional free text (always passes the crisis filter first)
   smileAvg: number;      // 0..1, mean smile during the check-in
   lookAwayRatio: number; // 0..1, share of frames looking away
+  // Optional face signals (P1 add-on). Older entries won't have them, so always treat as maybe-missing.
+  blinkRate?: number;      // blinks per minute while the face was visible
+  expressiveness?: number; // 0..1, how much the face moved (smile, mouth, brows)
+  headDownRatio?: number;  // 0..1, share of face frames with the head tipped down
 }
 
 export type TrendStatus = 'not-enough-data' | 'steady' | 'lower' | 'much-lower';

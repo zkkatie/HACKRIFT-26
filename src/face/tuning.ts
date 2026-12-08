@@ -19,6 +19,8 @@ export interface FaceTuning {
   eyeWeightY: number;
   /** Treat both eyes closed (longer than a blink) as not looking. */
   eyesClosedIsAway: boolean;
+  /** Recognise hand gestures (thumbs up, wave...). Costs a bit of CPU. */
+  gestures: boolean;
 }
 
 export const DEFAULT_TUNING: FaceTuning = {
@@ -32,6 +34,7 @@ export const DEFAULT_TUNING: FaceTuning = {
   eyeWeightX: 0.6,
   eyeWeightY: 0.25, // vertical eye readings are noisy; head pitch does most of the work
   eyesClosedIsAway: true,
+  gestures: true,
 };
 
 // Bump the version when defaults change, so old saved tuning doesn't override the fix.

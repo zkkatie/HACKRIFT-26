@@ -2,7 +2,8 @@
 // Open the app with ?debug in the URL, or press "d" anywhere (outside a text box) to toggle.
 import { useEffect, useRef, useState } from 'react';
 import type { ExpressionStream } from './useExpressionStream';
-import { lookDirection } from './blendshapes';
+import { gazeTrust, lookDirection, NO_CALIBRATION } from './blendshapes';
+import { clipDuration, downloadClip, parseClip } from './clips';
 import type { FaceTuning } from './tuning';
 import { DirectionCheck } from './DirectionCheck';
 
@@ -44,6 +45,43 @@ function Flip({ label, k, face }: { label: string; k: 'signYaw' | 'signPitch' | 
       <input type="checkbox" checked={face.tuning[k] === -1} onChange={e => face.setTuning({ [k]: e.target.checked ? -1 : 1 })} />
       flip {label}
     </label>
+  );
+}
+
+/** Record / replay expression clips (numbers only). Demo backup + the "read the emotion" test. */
+function Clips({ face }: { face: ExpressionStream }) {
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [name, setName] = useState('Happy');
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    const clip = parseClip(await file.text());
+    if (clip) { face.addClip(clip); setMsg(`Loaded "${clip.name}"`); } else setMsg('That file is not a Mirrorpet clip');
+  };
+  return (
+    <div className="fd-clips">
+      <div className="row">
+        <strong>Clips</strong>
+        <input className="fd-name" value={name} onChange={e => setName(e.target.value)} placeholder="clip name" />
+        {face.recording
+          ? <button className="danger" onClick={() => face.stopRecording(name)}>Stop</button>
+          : <button disabled={face.status === 'idle' || face.status === 'loading'} onClick={face.startRecording}>Record</button>}
+        <button onClick={() => fileRef.current?.click()}>Load file</button>
+        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={e => onFile(e.target.files?.[0])} />
+      </div>
+      {msg && <p className="muted small">{msg}</p>}
+      {face.clips.length === 0 && <p className="muted small">No clips yet. Record one as a backup in case the camera fails during the demo.</p>}
+      {face.clips.map(c => (
+        <div key={c.id} className="fd-clip">
+          <span title={c.name}>{c.name} ({(clipDuration(c) / 1000).toFixed(1)} s)</span>
+          {face.playing === c.id
+            ? <button onClick={face.stop}>Stop</button>
+            : <button onClick={() => face.playClip(c)}>Play</button>}
+          <button onClick={() => downloadClip(c)}>Save</button>
+          <button onClick={() => face.deleteClip(c.id)}>x</button>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -105,6 +143,10 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
         <label className="fd-flip"><input type="checkbox" checked={showCam} onChange={e => setShowCam(e.target.checked)} /> show camera</label>
       </div>
       {showCam && <CameraPreview face={face} />}
+      {face.status === 'live' && face.calibration && face.calibration !== NO_CALIBRATION && gazeTrust(face.calibration) < 0.7 && (
+        <p className="fd-note">Eye readings are jumpy (glasses glare or low light?), so head direction counts more for you.</p>
+      )}
+      <p className="muted small">gestures: {face.gestureStatus}{f.gesture ? ` (${f.gesture})` : ''}</p>
       <div className={`fd-away ${f.lookingAway ? 'on' : ''}`}>{f.lookingAway ? 'LOOKING AWAY' : 'looking at screen'}</div>
       <Bar label="look side" value={look.side} signed lo={-t.awaySide} hi={t.awaySide} />
       <Bar label="look up/down" value={look.vertical} signed lo={-t.awayDown} hi={t.awayUp} />
@@ -132,6 +174,8 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
         <button onClick={() => setShowTuning(s => !s)}>{showTuning ? 'Hide tuning' : 'Tuning'}</button>
       </div>
 
+      <Clips face={face} />
+
       {showTuning && (
         <div className="fd-tuning">
           <div className="row">
@@ -155,6 +199,10 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
           <label className="fd-flip">
             <input type="checkbox" checked={t.eyesClosedIsAway} onChange={e => face.setTuning({ eyesClosedIsAway: e.target.checked })} />
             eyes closed counts as away
+          </label>
+          <label className="fd-flip">
+            <input type="checkbox" checked={t.gestures} onChange={e => face.setTuning({ gestures: e.target.checked })} />
+            hand gestures (restart camera to load)
           </label>
           <div className="row">
             <button onClick={copy}>{copied ? 'Copied' : 'Copy settings'}</button>

@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import { NEUTRAL_FRAME, type ExpressionFrame } from '../contracts';
+import { applyCalibration, computeCalibration, gazeTrust, isLookingAway, NO_CALIBRATION } from './blendshapes';
+import { assessLighting } from './lighting';
+import { GestureSmoother } from './gestures';
+import { clipDuration, frameAt, makeClip, parseClip } from './clips';
+import { FaceSignalAccumulator } from './wellbeing';
+import { MouthFromVoice } from '../voice/voiceDisguise';
+import { computeTrend } from '../checkin/baseline';
+import { mockHistory } from '../checkin/mockHistory';
+
+const frame = (p: Partial<ExpressionFrame>): ExpressionFrame => ({ ...NEUTRAL_FRAME, faceFound: true, ...p });
+
+describe('glasses support', () => {
+  it('learns a half-closed resting eyelid and rebases it to open', () => {
+    const c = computeCalibration(Array.from({ length: 20 }, () => frame({ blinkL: 0.35, blinkR: 0.3 })));
+    expect(c.blinkL).toBeCloseTo(0.35);
+    const open = applyCalibration(frame({ blinkL: 0.35, blinkR: 0.3 }), c);
+    expect(open.blinkL).toBeCloseTo(0);
+    expect(applyCalibration(frame({ blinkL: 1, blinkR: 1 }), c).blinkL).toBeCloseTo(1);
+  });
+
+  it('caps the resting eyelid so a blink during calibration cannot break closing', () => {
+    expect(computeCalibration([frame({ blinkL: 0.9 })]).blinkL).toBe(0.5);
+  });
+
+  it('trusts the eyes less when they were jumpy while holding still', () => {
+    const steady = computeCalibration(Array.from({ length: 20 }, () => frame({ gazeX: 0.1 })));
+    const jumpy = computeCalibration(Array.from({ length: 20 }, (_, i) => frame({ gazeX: i % 2 ? 0.4 : -0.4 })));
+    expect(gazeTrust(steady)).toBe(1);
+    expect(gazeTrust(jumpy)).toBe(0);
+    // With zero trust, an eyes-only glance doesn't count as looking away.
+    expect(isLookingAway(frame({ gazeX: 0.9 }), undefined, 0)).toBe(false);
+    expect(isLookingAway(frame({ gazeX: 0.9 }), undefined, 1)).toBe(true);
+  });
+
+  it('old saved calibrations without the new fields still work', () => {
+    expect(gazeTrust({ ...NO_CALIBRATION })).toBe(1);
+  });
+});
+
+describe('assessLighting', () => {
+  it('flags dark rooms and bright windows behind you', () => {
+    expect(assessLighting(40, 45)).toBe('dark');
+    expect(assessLighting(90, 220)).toBe('backlit');
+    expect(assessLighting(130, 140)).toBe('ok');
+  });
+});
+
+describe('GestureSmoother', () => {
+  it('needs a steady, confident gesture before showing it', () => {
+    const g = new GestureSmoother();
+    expect(g.update('Thumb_Up', 0.9, 0)).toBeUndefined();
+    expect(g.update('Thumb_Up', 0.4, 100)).toBeUndefined(); // low confidence resets
+    expect(g.update('Thumb_Up', 0.9, 200)).toBeUndefined();
+    expect(g.update('Thumb_Up', 0.9, 500)).toBe('Thumb_Up');
+  });
+
+  it('lingers briefly after the hand drops, then clears', () => {
+    const g = new GestureSmoother();
+    g.update('Open_Palm', 0.9, 0);
+    g.update('Open_Palm', 0.9, 300);
+    expect(g.update('None', 0.9, 600)).toBe('Open_Palm');
+    expect(g.update('None', 0.9, 1400)).toBeUndefined();
+  });
+});
+
+describe('clips', () => {
+  const frames = Array.from({ length: 30 }, (_, i) => frame({ t: 1000 + i * 33, smile: i / 30 }));
+  const clip = makeClip(frames, 'Happy');
+
+  it('stores times from zero and rounds values', () => {
+    expect(clip.frames[0].t).toBe(0);
+    expect(clipDuration(clip)).toBe(29 * 33);
+  });
+
+  it('finds the frame for any moment', () => {
+    expect(frameAt(clip, 0)?.t).toBe(0);
+    expect(frameAt(clip, 50)?.t).toBe(33);
+    expect(frameAt(clip, 99999)?.t).toBe(29 * 33);
+  });
+
+  it('round-trips through a file and rejects other files', () => {
+    expect(parseClip(JSON.stringify(clip))?.frames.length).toBe(30);
+    expect(parseClip('{"hello":1}')).toBeNull();
+    expect(parseClip('not json')).toBeNull();
+  });
+});
+
+describe('FaceSignalAccumulator', () => {
+  it('counts blinks once each, with hysteresis', () => {
+    const acc = new FaceSignalAccumulator();
+    // 10 s at 30 fps with a blink every 2 s.
+    for (let i = 0; i < 300; i++) {
+      const lid = i % 60 < 4 ? 0.9 : i % 60 < 5 ? 0.4 : 0.05; // 0.4 must not count as reopening + reblinking
+      acc.add(frame({ t: i * 33, blinkL: lid, blinkR: lid }));
+    }
+    const r = acc.result()!;
+    expect(r.blinkRate).toBeGreaterThan(28);
+    expect(r.blinkRate).toBeLessThan(32);
+  });
+
+  it('sees a still face as less expressive than an animated one, and tracks head-down', () => {
+    const still = new FaceSignalAccumulator(), lively = new FaceSignalAccumulator();
+    for (let i = 0; i < 200; i++) {
+      still.add(frame({ t: i * 33, smile: 0.2, headPitch: -0.3 }));
+      lively.add(frame({ t: i * 33, smile: (Math.sin(i / 5) + 1) / 2, browUp: i % 20 < 10 ? 0.6 : 0 }));
+    }
+    expect(still.result()!.expressiveness).toBeLessThan(lively.result()!.expressiveness);
+    expect(still.result()!.headDownRatio).toBe(1);
+    expect(lively.result()!.headDownRatio).toBe(0);
+  });
+
+  it('says nothing if the face was barely visible', () => {
+    const acc = new FaceSignalAccumulator();
+    for (let i = 0; i < 10; i++) acc.add(frame({ t: i * 33 }));
+    expect(acc.result()).toBeNull();
+  });
+});
+
+describe('trend uses the face signals', () => {
+  it('explains the demo dip with the new signals', () => {
+    const reasons = computeTrend(mockHistory(14)).reasons.join(' ');
+    expect(reasons).toMatch(/less animated/);
+    expect(reasons).toMatch(/head was down/i);
+  });
+});
+
+describe('MouthFromVoice', () => {
+  it('stays shut in a quiet room and opens when talking', () => {
+    const m = new MouthFromVoice();
+    let v = 0;
+    for (let i = 0; i < 10; i++) v = m.update(0.005);
+    expect(v).toBe(0);
+    for (let i = 0; i < 5; i++) v = m.update(0.08);
+    expect(v).toBeGreaterThan(0.8);
+  });
+});

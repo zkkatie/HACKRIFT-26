@@ -27,19 +27,23 @@ type LookInputs = Pick<ExpressionFrame, 'headYaw' | 'headPitch' | 'gazeX' | 'gaz
  * Where the person is actually looking, combining head and eyes (radians from their neutral pose).
  * A 15 deg head turn plus a 15 deg eye turn is clearly off-screen even though neither is big alone.
  */
-export function lookDirection(f: LookInputs, tune: FaceTuning = DEFAULT_TUNING) {
+/**
+ * gazeTrust (0..1) scales how much the eyes count. It drops for people whose eye readings are noisy,
+ * e.g. glasses with reflections, so head direction does the work for them (see calibration).
+ */
+export function lookDirection(f: LookInputs, tune: FaceTuning = DEFAULT_TUNING, gazeTrust = 1) {
   // Up/down eye readings get unreliable as the eyelids close (looking down droops them), so fade
   // the eyes' vertical contribution out as the lids close and lean on head pitch instead.
   const lids = (f.blinkL + f.blinkR) / 2;
-  const eyeTrust = clamp(1 - (lids - 0.3) / 0.4);
+  const lidTrust = clamp(1 - (lids - 0.3) / 0.4);
   return {
-    side: f.headYaw + tune.eyeWeightX * f.gazeX,
-    vertical: f.headPitch + tune.eyeWeightY * f.gazeY * eyeTrust,
+    side: f.headYaw + tune.eyeWeightX * f.gazeX * gazeTrust,
+    vertical: f.headPitch + tune.eyeWeightY * f.gazeY * lidTrust * gazeTrust,
   };
 }
 
-export function isLookingAway(f: LookInputs, tune: FaceTuning = DEFAULT_TUNING): boolean {
-  const { side, vertical } = lookDirection(f, tune);
+export function isLookingAway(f: LookInputs, tune: FaceTuning = DEFAULT_TUNING, gazeTrust = 1): boolean {
+  const { side, vertical } = lookDirection(f, tune, gazeTrust);
   const eyesClosed = tune.eyesClosedIsAway && f.blinkL > 0.7 && f.blinkR > 0.7;
   return Math.abs(side) > tune.awaySide || vertical > tune.awayUp || vertical < -tune.awayDown || eyesClosed;
 }
@@ -78,9 +82,26 @@ export interface Calibration {
   yaw: number; pitch: number; roll: number;
   gazeX: number; gazeY: number;
   smile: number; browUp: number; browDown: number;
+  /** Resting eyelid level. Glasses (frames, glare) often make open eyes read as half closed. */
+  blinkL: number; blinkR: number;
+  /** How jumpy the eye readings were while holding still. High = glasses glare / poor light. */
+  gazeNoise: number;
 }
 
-export const NO_CALIBRATION: Calibration = { yaw: 0, pitch: 0, roll: 0, gazeX: 0, gazeY: 0, smile: 0, browUp: 0, browDown: 0 };
+export const NO_CALIBRATION: Calibration = {
+  yaw: 0, pitch: 0, roll: 0, gazeX: 0, gazeY: 0, smile: 0, browUp: 0, browDown: 0, blinkL: 0, blinkR: 0, gazeNoise: 0,
+};
+
+/** How much to trust eye direction for this person: 1 = clean readings, 0 = too noisy (use head only). */
+export function gazeTrust(c: Calibration): number {
+  return clamp(1 - (c.gazeNoise - 0.04) / 0.12);
+}
+
+const std = (xs: number[]) => {
+  if (xs.length < 2) return 0;
+  const m = xs.reduce((a, b) => a + b, 0) / xs.length;
+  return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length);
+};
 
 const median = (xs: number[]) => {
   if (xs.length === 0) return 0;
@@ -100,6 +121,10 @@ export function computeCalibration(frames: ExpressionFrame[]): Calibration {
     smile: Math.min(0.6, m('smile')),
     browUp: Math.min(0.6, m('browUp')),
     browDown: Math.min(0.6, m('browDown')),
+    // Capped so a blink during calibration can't make the eyes unable to close.
+    blinkL: Math.min(0.5, m('blinkL')),
+    blinkR: Math.min(0.5, m('blinkR')),
+    gazeNoise: (std(f.map(x => x.gazeX)) + std(f.map(x => x.gazeY))) / 2,
   };
 }
 
@@ -113,10 +138,12 @@ export function applyCalibration(f: ExpressionFrame, c: Calibration, tune: FaceT
     smile: rebase(f.smile, c.smile),
     browUp: rebase(f.browUp, c.browUp),
     browDown: rebase(f.browDown, c.browDown),
+    blinkL: rebase(f.blinkL, c.blinkL),
+    blinkR: rebase(f.blinkR, c.blinkR),
     gazeX: clamp(f.gazeX - c.gazeX, -1, 1), gazeY: clamp(f.gazeY - c.gazeY, -1, 1),
     headYaw: f.headYaw - c.yaw, headPitch: f.headPitch - c.pitch, headRoll: f.headRoll - c.roll,
   };
-  return { ...out, lookingAway: isLookingAway(out, tune) };
+  return { ...out, lookingAway: isLookingAway(out, tune, gazeTrust(c)) };
 }
 
 // ---------------------------------------------------------------------------------------------
