@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ExpressionFrame } from '../contracts';
 import { NEUTRAL_FRAME } from '../contracts';
-import { Pet } from '../pet/Pet';
+import { PetView as Pet } from '../pet3d/PetView'; // 2D or 3D, same props
 import { startPetCall, type CallState } from './petCall';
 
 interface Props {

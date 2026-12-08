@@ -11,6 +11,8 @@ Scaffold works end to end. Each person owns a folder; search `TODO(P#)` for your
 - [x] Steady look-away (no flicker on quick glances), GPU → CPU fallback, 30 fps cap
 - [x] Unit tests for `toFrame`, calibration, smoothing, look-away
 - [ ] Test on a phone (front camera) and on the venue wifi
+- [x] One Euro filter (less jitter, less lag), skip duplicate camera frames
+- [x] 3D duck pet (`src/pet3d/`, three.js, no model file). Toggle "Pet: 3D/2D" in the top bar
 - Extra: impact slide (global scale + popo roadmap)
 
 ## P2: Pet + UI (`src/pet/`, `App.tsx`, `styles.css`)
