@@ -1,17 +1,17 @@
 // P3: the ~30 second daily check-in. Taps + optional note; face signals sampled while it runs.
 import { useEffect, useRef, useState } from 'react';
-import type { CheckInEntry, ExpressionFrame } from '../contracts';
+import type { CheckInEntry, ExpressionFrame, SafetyResult } from '../contracts';
 import { checkText } from '../safety/crisisFilter';
 
 const DURATION_S = 30;
 
 interface Props {
   subscribe: (l: (f: ExpressionFrame) => void) => () => void;
-  onDone: (e: CheckInEntry) => void;
-  onCrisis: () => void;
+  /** `safety` is the crisis filter's verdict on the note; App routes on it (P5). */
+  onDone: (e: CheckInEntry, safety: SafetyResult) => void;
 }
 
-export function CheckIn({ subscribe, onDone, onCrisis }: Props) {
+export function CheckIn({ subscribe, onDone }: Props) {
   const [mood, setMood] = useState(0);
   const [energy, setEnergy] = useState(0);
   const [note, setNote] = useState('');
@@ -32,14 +32,14 @@ export function CheckIn({ subscribe, onDone, onCrisis }: Props) {
 
   const submit = () => {
     // Safety first: free text is checked before it is stored or sent anywhere.
-    if (note && checkText(note).level === 'crisis') onCrisis();
+    const safety = checkText(note);
     const { n, smile, away } = stats.current;
     onDone({
       date: new Date().toISOString().slice(0, 10),
       mood, energy, note: note || undefined,
       smileAvg: n ? smile / n : 0,
       lookAwayRatio: n ? away / n : 0,
-    });
+    }, safety);
   };
 
   const Scale = ({ value, set, label }: { value: number; set: (n: number) => void; label: string }) => (

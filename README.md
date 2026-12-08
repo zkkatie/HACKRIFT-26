@@ -39,12 +39,14 @@ src/
   pet/        P2         Pet.tsx (SVG driven by ExpressionFrame), App.tsx layout, styles.css
   checkin/    P3         CheckIn (30s), baseline.ts (personal baseline + reasons), Timeline, mockHistory
   call/       P4         petCall.ts (WebRTC audio + data channel, relay fallback), CallRoom.tsx
-  safety/     P5         crisisFilter.ts (+ guardedLLM), resources.ts (SG lines), ReachOut, Consent/Privacy
+  safety/     P5         crisisFilter.ts (+ guardedLLM) and phrases.ts, routing.ts, resources.ts (per-country packs),
+                         ReachOut (crisis handoff), Consent/Privacy (export + delete). See docs/SAFETY.md
 server/
   signal.js   P4         rooms of 2, relays SDP/ICE + fallback expression frames
 docs/
   WORKSTREAMS.md         who does what, and the TODOs per person
   PITCH_NOTES.md         verified stats + sources, framing guardrails
+  SAFETY.md              how safety works, "what if the AI is wrong" slide, demo script, judge Q&A
 ```
 
 ## Contracts (agreed hour 1, change only with the whole team)
@@ -58,3 +60,4 @@ docs/
 1. Raw video never leaves the device. There is no video track in the call.
 2. Check-ins live in localStorage only. **Privacy → Delete all my data** wipes them.
 3. The crisis filter is deterministic and local, and it runs before any AI.
+4. Nobody is alerted automatically. Safety routing only shows options; the user chooses.

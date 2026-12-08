@@ -1,6 +1,6 @@
 // P2 owns layout/screens. Each screen is owned by the workstream noted beside it.
 import { useMemo, useState } from 'react';
-import type { CheckInEntry } from './contracts';
+import type { CheckInEntry, SafetyLevel, SafetyResult } from './contracts';
 import { useExpressionStream } from './face/useExpressionStream'; // P1
 import { Pet } from './pet/Pet';                                    // P2
 import { CheckIn } from './checkin/CheckIn';                        // P3
@@ -10,21 +10,34 @@ import { mockHistory } from './checkin/mockHistory';                // P3
 import { CallRoom } from './call/CallRoom';                         // P4
 import { ReachOut } from './safety/ReachOut';                       // P5
 import { Consent, PrivacySettings } from './safety/Consent';        // P5
+import { giveConsent, hasConsent } from './safety/consentRecord';   // P5
+import { routeLevel } from './safety/routing';                      // P5
 import { load, save } from './storage';
 
 type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'privacy';
 
 export function App() {
   const face = useExpressionStream();
-  const [consented, setConsented] = useState(() => load('consent', false));
+  const [consented, setConsented] = useState(hasConsent);
   const [screen, setScreen] = useState<Screen>('home');
-  const [crisis, setCrisis] = useState(false);
   const [entries, setEntries] = useState<CheckInEntry[]>(() => load('entries', []));
   const trend = useMemo(() => computeTrend(entries), [entries]);
+  // P5 routing: today's crisis-filter verdict (or "Help now") combined with the user's own trend.
+  const [safetyFlag, setSafetyFlag] = useState<SafetyLevel>('ok');
+  const level = routeLevel(safetyFlag, trend.status);
+  const suggestTalking = level !== 'ok' || trend.status === 'lower';
 
   const setAndSave = (e: CheckInEntry[]) => { setEntries(e); save('entries', e); };
 
-  if (!consented) return <main><Consent onAccept={() => { save('consent', true); setConsented(true); }} /></main>;
+  const finishCheckIn = (e: CheckInEntry, safety: SafetyResult) => {
+    setAndSave([...entries.filter(x => x.date !== e.date), e]);
+    setSafetyFlag(safety.level);
+    setScreen(safety.level === 'crisis' ? 'reach' : 'home'); // crisis goes straight to the hotline handoff
+  };
+  const helpNow = () => { setSafetyFlag('crisis'); setScreen('reach'); };
+  const afterDelete = () => { face.stop(); setEntries([]); setSafetyFlag('ok'); setScreen('home'); setConsented(false); };
+
+  if (!consented) return <main><Consent onAccept={() => { giveConsent(); setConsented(true); }} /></main>;
 
   const nav: [Screen, string][] = [['home', 'Pet'], ['checkin', 'Check-in'], ['timeline', 'Timeline'], ['call', 'Call'], ['reach', 'Reach out'], ['privacy', 'Privacy']];
 
@@ -33,6 +46,7 @@ export function App() {
       <header>
         <h1>Mirrorpet</h1>
         <nav>{nav.map(([id, label]) => <button key={id} className={screen === id ? 'on' : ''} onClick={() => setScreen(id)}>{label}</button>)}</nav>
+        <button className="help-now" onClick={helpNow}>Help now</button>
       </header>
 
       {/* Hidden video element feeds the tracker. Never displayed, never sent. */}
@@ -50,7 +64,7 @@ export function App() {
         <div className="home">
           <Pet frame={face.frame} />
           <TrendCard trend={trend} />
-          {trend.status === 'lower' || trend.status === 'much-lower'
+          {suggestTalking
             ? <button className="primary" onClick={() => setScreen('reach')}>Maybe talk to someone?</button>
             : <button className="primary" onClick={() => setScreen('checkin')}>Do today's check-in</button>}
         </div>
@@ -58,11 +72,7 @@ export function App() {
       {screen === 'checkin' && (
         <div className="home">
           <Pet frame={face.frame} size={180} />
-          <CheckIn
-            subscribe={face.subscribe}
-            onCrisis={() => { setCrisis(true); setScreen('reach'); }}
-            onDone={e => { setAndSave([...entries.filter(x => x.date !== e.date), e]); if (!crisis) setScreen('home'); }}
-          />
+          <CheckIn subscribe={face.subscribe} onDone={finishCheckIn} />
         </div>
       )}
       {screen === 'timeline' && (
@@ -73,8 +83,8 @@ export function App() {
         </>
       )}
       {screen === 'call' && <CallRoom myFrame={face.frame} subscribe={face.subscribe} />}
-      {screen === 'reach' && <ReachOut crisis={crisis} onCallAsPet={() => setScreen('call')} />}
-      {screen === 'privacy' && <PrivacySettings onDeleted={() => { setEntries([]); setConsented(false); }} />}
+      {screen === 'reach' && <ReachOut level={level} onCallAsPet={() => setScreen('call')} onSafe={() => setSafetyFlag('ok')} />}
+      {screen === 'privacy' && <PrivacySettings onDeleted={afterDelete} />}
     </main>
   );
 }
