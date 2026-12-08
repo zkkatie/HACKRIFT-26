@@ -5,6 +5,7 @@ import { addShadow, clamp, makeEye, makeKit, type Rig, type V3 } from './rig';
 
 const HEAD_C: V3 = [0, 0.62, 0];           // head centre, in head-group space
 const HEAD_S: V3 = [0.8, 0.88, 0.76];      // head size
+const MOUTH: V3 = [0, 0.36, 0.745];        // mouth centre, just on the face surface
 
 /** Darken/lighten a hex colour (for noses, shading, trousers). */
 function shade(hex: string, f: number) {
@@ -26,7 +27,7 @@ function stripeTexture(base: string) {
   return tex;
 }
 
-/** Point on the head surface. theta: 0 = top, PI = chin. phi: 0 = right, PI/2 = front. */
+/** Point on the head surface. theta: 0 = top, PI = chin. phi: PI/2 = facing the camera, 0 = right side. */
 function onHead(theta: number, phi: number, out = 1.04): V3 {
   return [
     HEAD_C[0] + Math.sin(theta) * Math.cos(phi) * HEAD_S[0] * out,
@@ -35,18 +36,33 @@ function onHead(theta: number, phi: number, out = 1.04): V3 {
   ];
 }
 
+/** Part of a sphere shell, sized like the head. Uses three.js angles (phi 0 = -x, PI/2 = +z front). */
+function shellGeo(phiStart: number, phiLen: number, thetaStart: number, thetaLen: number) {
+  return new THREE.SphereGeometry(1, 40, 20, phiStart, phiLen, thetaStart, thetaLen);
+}
+
+/** Small deterministic random numbers, so a character looks the same every time it's built. */
+function rng(seed: number) {
+  return () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+}
+
 export function buildAvatar(a: AvatarConfig): Rig {
   const kit = makeKit();
   const { toon, blob } = kit;
-  const skin = toon(a.skin), skinDark = toon(shade(a.skin, 0.85));
+  const skin = toon(a.skin), skinDark = toon(shade(a.skin, 0.82));
   const hair = toon(a.hairColor, { side: THREE.DoubleSide });
+  const hairHi = toon(shade(a.hairColor, a.hairColor === '#1d1a18' ? 1.9 : 1.18)); // lighter tone for texture
   const shirt = a.stripes ? toon('#ffffff', { map: stripeTexture(a.shirt) }) : toon(a.shirt);
   const pants = toon('#2f3b52'), shoes = toon('#2b2b2b');
   const root = new THREE.Group();
 
-  // ---- Body: shirt, arms that swing from the shoulder, legs, shoes
+  // ---- Body: shirt with a collar, neck, arms that swing from the shoulder, legs, shoes
   const bodyGroup = new THREE.Group();
   bodyGroup.add(blob(shirt, [0.72, 0.7, 0.58], [0, -1.0, 0]));
+  bodyGroup.add(blob(skin, [0.2, 0.2, 0.2], [0, -0.38, 0.02]));                    // neck
+  bodyGroup.add(new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.05, 10, 28), toon(shade(a.shirt, 0.8))));
+  bodyGroup.children[bodyGroup.children.length - 1].position.set(0, -0.42, 0.02);
+  bodyGroup.children[bodyGroup.children.length - 1].rotation.x = Math.PI / 2 - 0.15; // collar ring
   bodyGroup.add(blob(pants, [0.26, 0.22, 0.26], [-0.27, -1.55, 0]), blob(pants, [0.26, 0.22, 0.26], [0.27, -1.55, 0]));
   bodyGroup.add(blob(shoes, [0.24, 0.1, 0.32], [-0.28, -1.72, 0.08]), blob(shoes, [0.24, 0.1, 0.32], [0.28, -1.72, 0.08]));
   const arm = (side: number) => {
@@ -66,81 +82,135 @@ export function buildAvatar(a: AvatarConfig): Rig {
   head.position.set(0, -0.2, 0);
   head.add(blob(skin, HEAD_S, HEAD_C));
   head.add(blob(skin, [0.1, 0.15, 0.08], [-0.78, 0.6, 0]), blob(skin, [0.1, 0.15, 0.08], [0.78, 0.6, 0]));
-  head.add(blob(skinDark, [0.075, 0.085, 0.075], [0, 0.54, 0.77]));
+  head.add(blob(skinDark, [0.08, 0.09, 0.08], [0, 0.53, 0.77]));                      // nose
 
   const eyeL = makeEye(kit, head, [-0.27, 0.72, 0.66], 0.85, a.eyes);
   const eyeR = makeEye(kit, head, [0.27, 0.72, 0.66], 0.85, a.eyes);
   const browMat = toon(a.hairColor);
-  const browL = blob(browMat, [0.13, 0.035, 0.04], [-0.27, 0.95, 0.66]);
-  const browR = blob(browMat, [0.13, 0.035, 0.04], [0.27, 0.95, 0.66]);
+  const browL = blob(browMat, [0.14, 0.04, 0.05], [-0.27, 0.95, 0.68]);
+  const browR = blob(browMat, [0.14, 0.04, 0.05], [0.27, 0.95, 0.68]);
   head.add(browL, browR);
 
   const cheekMat = new THREE.MeshBasicMaterial({ color: '#ff8fa3', transparent: true, opacity: 0.2, depthWrite: false });
-  head.add(blob(cheekMat, [0.11, 0.07, 0.04], [-0.47, 0.45, 0.62]), blob(cheekMat, [0.11, 0.07, 0.04], [0.47, 0.45, 0.62]));
+  head.add(blob(cheekMat, [0.11, 0.07, 0.04], [-0.47, 0.47, 0.63]), blob(cheekMat, [0.11, 0.07, 0.04], [0.47, 0.47, 0.63]));
 
   // ---- Hair
-  const cap = (thetaLen: number, tiltBack: number, s = 1.06) => {
-    const geo = new THREE.SphereGeometry(1, 36, 18, 0, Math.PI * 2, 0, thetaLen);
-    const m = blob(hair, [HEAD_S[0] * s, HEAD_S[1] * s, HEAD_S[2] * s], [HEAD_C[0], HEAD_C[1] + 0.02, HEAD_C[2] - 0.02], geo);
-    m.rotation.x = -tiltBack;
+  const R = rng(7);
+  /** Smooth base layer so no scalp shows between curls. hairline: how far down the front it comes. */
+  const cap = (frontTheta: number, backTheta: number, s = 1.03) => {
+    // Full cap down to the back line, then cut the front up to the hairline with a tilt.
+    const geo = shellGeo(0, Math.PI * 2, 0, backTheta);
+    const m = blob(hair, [HEAD_S[0] * s, HEAD_S[1] * s, HEAD_S[2] * s], HEAD_C, geo);
+    m.rotation.x = -(backTheta - frontTheta); // tilt back so the front sits higher (forehead shows)
     head.add(m);
   };
-  const curls = (rows: [number, number, number][], size: number) => {
-    // rows: [theta, count, skipFrontBelowTheta]
-    let seed = 3;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (const [theta, count, frontLimit] of rows) {
-      for (let i = 0; i < count; i++) {
-        const phi = (i / count) * Math.PI * 2 + theta;
-        const front = Math.sin(phi) > 0.55; // facing the camera
-        if (front && theta > frontLimit) continue; // keep the face clear
-        const r = size * (0.85 + rnd() * 0.35);
-        head.add(blob(hair, [r, r, r], onHead(theta, phi, 1.02)));
-      }
+  /** Bumpy curls spread evenly over the scalp (golden-angle spiral), denser and smaller than before. */
+  const curlLayer = (count: number, size: number, maxTheta: (phi: number) => number, out = 1.02) => {
+    for (let i = 0; i < count; i++) {
+      const theta = Math.acos(1 - (i + 0.5) / count * 1.6);       // from top downward
+      const phi = i * 2.39996;                                     // golden angle
+      if (theta > maxTheta(phi)) continue;
+      const r = size * (0.8 + R() * 0.45);
+      head.add(blob(R() < 0.25 ? hairHi : hair, [r, r * 0.9, r], onHead(theta, phi, out)));
     }
   };
-  if (a.hair === 'short') cap(Math.PI * 0.42, 0.3);
+  // How low hair may go: high at the forehead, low at the back and sides.
+  const hairline = (front: number, back: number) => (phi: number) => {
+    const facing = Math.max(0, Math.sin(phi)); // 1 = front, 0 = sides/back
+    return back + (front - back) * facing ** 1.5;
+  };
+  /** A few bumps along the forehead so the hairline isn't a hard edge. */
+  const fringe = (count: number, theta: number, size: number) => {
+    for (let i = 0; i < count; i++) {
+      const phi = Math.PI / 2 + (i / (count - 1) - 0.5) * 1.6;
+      const r = size * (0.85 + R() * 0.3);
+      head.add(blob(hair, [r * 1.2, r * 0.8, r], onHead(theta + R() * 0.05, phi, 1.0)));
+    }
+  };
+
+  if (a.hair === 'short') {
+    cap(Math.PI * 0.28, Math.PI * 0.5);
+    fringe(7, Math.PI * 0.27, 0.11);
+  }
   if (a.hair === 'curly') {
-    cap(Math.PI * 0.45, 0.3);
-    curls([[0.05, 1, 9], [0.25, 8, 9], [0.45, 12, 0.4], [0.62, 12, 0.4], [0.78, 9, 0.4]], 0.2);
+    cap(Math.PI * 0.3, Math.PI * 0.5, 1.0);
+    curlLayer(150, 0.15, hairline(Math.PI * 0.3, Math.PI * 0.56), 1.05);
+    curlLayer(60, 0.17, () => Math.PI * 0.25, 1.15); // extra volume on top
   }
   if (a.hair === 'bun') {
-    cap(Math.PI * 0.46, 0.35, 1.03);
-    head.add(blob(hair, [0.2, 0.18, 0.2], [0, 1.52, -0.18]));             // the bun
-    head.add(blob(hair, [0.12, 0.05, 0.12], [0, 1.37, -0.13]));            // hair tie base
-    curls([[0.6, 10, 0.3], [0.76, 9, 0.3]], 0.15);                          // curly sides and back
+    // Pulled back tight: a sleek cap, short curly sides, and a bun made of curls.
+    cap(Math.PI * 0.3, Math.PI * 0.52);
+    curlLayer(110, 0.1, (phi: number) => (Math.sin(phi) > 0.2 ? 0 : Math.PI * 0.56), 1.03);
+    const bunC = onHead(0.35, -Math.PI / 2, 1.1);
+    head.add(blob(hair, [0.22, 0.19, 0.2], bunC));
+    for (let i = 0; i < 9; i++) {
+      const ang = (i / 9) * Math.PI * 2, r = 0.09 + R() * 0.03;
+      head.add(blob(R() < 0.35 ? hairHi : hair, [r, r, r],
+        [bunC[0] + Math.cos(ang) * 0.15, bunC[1] + 0.06 + Math.sin(ang) * 0.05, bunC[2] + Math.sin(ang) * 0.13]));
+    }
+    head.add(blob(toon('#3a3a3a'), [0.15, 0.05, 0.14], [bunC[0], bunC[1] - 0.12, bunC[2] + 0.02])); // hair tie
   }
   if (a.hair === 'long') {
-    cap(Math.PI * 0.45, 0.25);
+    cap(Math.PI * 0.27, Math.PI * 0.5);
+    fringe(9, Math.PI * 0.26, 0.12);
     head.add(blob(hair, [0.82, 0.95, 0.4], [0, 0.3, -0.32]));
     head.add(blob(hair, [0.16, 0.55, 0.2], [-0.72, 0.28, 0.12]), blob(hair, [0.16, 0.55, 0.2], [0.72, 0.28, 0.12]));
   }
 
   // ---- Facial hair
-  const lowerShell = (mat: THREE.Material) => {
-    const geo = new THREE.SphereGeometry(1, 36, 14, Math.PI * 0.05, Math.PI * 0.9, Math.PI * 0.6, Math.PI * 0.32);
-    // phiStart/Length cover the front half only, so the back of the neck stays clear
-    const m = blob(mat, [HEAD_S[0] * 1.03, HEAD_S[1] * 1.02, HEAD_S[2] * 1.05], HEAD_C, geo);
-    // (phi in 0.05pi..0.95pi already lands on +z, the side facing the camera; no flip needed)
-    head.add(m);
+  // The beard leaves a gap of skin around the mouth, so smiles stay visible.
+  const beardMat = hair;
+  const beardScale: V3 = [HEAD_S[0] * 1.04, HEAD_S[1] * 1.03, HEAD_S[2] * 1.07];
+  const addShell = (mat: THREE.Material, geo: THREE.BufferGeometry, scale = beardScale) => head.add(blob(mat, scale, HEAD_C, geo));
+  const beard = (mat: THREE.Material) => {
+    const gap = 0.16 * Math.PI;                                   // half-width of the clear area around the mouth
+    // Cheeks and jaw on each side (from the ears down)
+    addShell(mat, shellGeo(0, Math.PI / 2 - gap, Math.PI * 0.5, Math.PI * 0.46));
+    addShell(mat, shellGeo(Math.PI / 2 + gap, Math.PI / 2 - gap, Math.PI * 0.5, Math.PI * 0.46));
+    // Chin, starting just under the bottom lip
+    addShell(mat, shellGeo(Math.PI / 2 - gap - 0.05, 2 * gap + 0.1, Math.PI * 0.66, Math.PI * 0.3));
   };
-  const moustache = (mat: THREE.Material) => head.add(blob(mat, [0.17, 0.035, 0.05], [0, 0.43, 0.77]));
-  if (a.facialHair === 'beard') { lowerShell(hair); moustache(hair); }
-  if (a.facialHair === 'goatee') { head.add(blob(hair, [0.15, 0.13, 0.1], [0, 0.2, 0.62])); moustache(hair); }
+  const moustache = (mat: THREE.Material) => {
+    for (const side of [-1, 1]) {
+      const m = blob(mat, [0.12, 0.04, 0.05], [side * 0.085, 0.445, 0.775]);
+      m.rotation.z = side * -0.25; // tips angle down like a real moustache
+      head.add(m);
+    }
+  };
+  if (a.facialHair === 'beard') {
+    beard(beardMat);
+    moustache(beardMat);
+    // Texture: a few soft bumps on the jaw so it doesn't look like a mask
+    for (let i = 0; i < 26; i++) {
+      const theta = Math.PI * (0.62 + R() * 0.3), phi = Math.PI / 2 + (R() - 0.5) * 2.6;
+      if (Math.abs(phi - Math.PI / 2) < 0.5 && theta < Math.PI * 0.68) continue;
+      head.add(blob(R() < 0.3 ? hairHi : hair, [0.07, 0.07, 0.05], onHead(theta, phi, 1.06)));
+    }
+  }
+  if (a.facialHair === 'goatee') {
+    head.add(blob(hair, [0.14, 0.12, 0.08], [0, 0.17, 0.66]));
+    moustache(hair);
+  }
   if (a.facialHair === 'stubble') {
-    const st = new THREE.MeshBasicMaterial({ color: a.hairColor, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
-    lowerShell(st);
+    const st = new THREE.MeshBasicMaterial({ color: a.hairColor, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide });
+    beard(st);
   }
 
-  // ---- Mouth: a curve that bends into a smile (or frown), plus an opening for talking
-  const mouthArc = new THREE.Mesh(
-    new THREE.TorusGeometry(0.12, 0.022, 8, 24, Math.PI),
-    toon('#5b2a35', { side: THREE.DoubleSide }),
-  );
-  mouthArc.rotation.z = Math.PI; // arc opens upward = smile
-  mouthArc.position.set(0, 0.37, 0.8);
-  const mouthHole = blob(toon('#5b2a35'), [0.1, 0.01, 0.03], [0, 0.34, 0.79]);
-  head.add(mouthArc, mouthHole);
+  // ---- Mouth: a dark opening shaped like a D lying on its back. Smiling widens it and shows teeth.
+  const mouth = new THREE.Group();
+  mouth.position.set(...MOUTH);
+  const halfDisc = new THREE.CircleGeometry(0.14, 32, Math.PI, Math.PI); // bottom half of a circle
+  const inside = new THREE.Mesh(halfDisc, new THREE.MeshBasicMaterial({ color: '#4a1d26' }));
+  const teeth = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.05), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+  teeth.position.set(0, -0.026, 0.003);
+  const tongue = new THREE.Mesh(new THREE.CircleGeometry(0.07, 20, 0, Math.PI), new THREE.MeshBasicMaterial({ color: '#e0707e' }));
+  tongue.position.set(0, -0.12, 0.002);
+  // Lip line for neutral/frown faces
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.018, 8, 24, Math.PI), toon('#6b2f3a', { side: THREE.DoubleSide }));
+  lip.rotation.z = Math.PI;
+  mouth.add(inside, teeth, tongue, lip);
+  mouth.rotation.x = -0.15; // follow the slope of the lower face
+  head.add(mouth);
 
   // ---- Glasses
   const frame = toon('#2b2b2b');
@@ -165,11 +235,20 @@ export function buildAvatar(a: AvatarConfig): Rig {
   return {
     root, bodyGroup, head, eyeL, eyeR, browL, browR, browY: 0.95, cheekMat, armL, armR, armRest: 0.22, armSign: -1,
     update(f, ease) {
-      // Smile bends the arc down into a U; a frown flips it into an upside-down U.
-      const curve = 0.3 + f.smile * 1.0 - f.browDown * 0.6;
-      mouthArc.scale.y = ease(mouthArc.scale.y, clamp(curve, -0.5, 1.3));
-      mouthArc.scale.x = ease(mouthArc.scale.x, 0.85 + f.smile * 0.5);
-      mouthHole.scale.y = ease(mouthHole.scale.y, 0.01 + clamp(f.mouthOpen, 0, 1) * 0.11);
+      const smile = clamp(f.smile, 0, 1), open = clamp(f.mouthOpen, 0, 1);
+      const frown = clamp(f.browDown - smile, 0, 1);
+      // Open mouth: shown when smiling or talking. Width grows with the smile, depth with talking.
+      const show = Math.max(smile, open);
+      inside.scale.x = ease(inside.scale.x, 0.7 + smile * 0.7 + open * 0.1);
+      inside.scale.y = ease(inside.scale.y, Math.max(0.001, Math.min(1.1, 0.2 + smile * 0.9 + open * 0.9)));
+      inside.visible = teeth.visible = show > 0.08;
+      teeth.scale.x = inside.scale.x * 0.92;
+      teeth.visible = inside.visible && smile > 0.25;
+      tongue.visible = open > 0.35;
+      tongue.scale.set(inside.scale.x, Math.min(1, inside.scale.y), 1);
+      // Closed lip line: slight smile at rest, flips into a frown
+      lip.visible = show <= 0.08;
+      lip.scale.y = ease(lip.scale.y, clamp(0.3 - frown * 0.9, -0.6, 0.4) || 0.001);
     },
   };
 }

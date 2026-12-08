@@ -4,7 +4,8 @@ import type { CheckInEntry } from './contracts';
 import { useExpressionStream } from './face/useExpressionStream'; // P1
 import { FaceDebug } from './face/FaceDebug';                      // P1 (?debug or press d)
 import { LIGHTING_HINT } from './face/lighting';                   // P1
-import { CharacterEditor } from './pet3d/CharacterEditor';          // P1 add-on: custom characters
+import { CharacterEditor } from './pet3d/CharacterEditor';
+import { SmileSoundToggle, useSmileChime } from './pet3d/smileChime';          // P1 add-on: custom characters
 import { PetView as Pet, PetStyleToggle } from './pet3d/PetView';  // P2 2D pet or 3D duck
 import { CheckIn } from './checkin/CheckIn';                        // P3
 import { Timeline, TrendCard } from './checkin/Timeline';           // P3
@@ -19,6 +20,7 @@ type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'privacy' | '
 
 export function App() {
   const face = useExpressionStream();
+  useSmileChime(face.frame); // P1: soft chime when you start smiling
   const [consented, setConsented] = useState(() => load('consent', false));
   const [screen, setScreen] = useState<Screen>('home');
   const [crisis, setCrisis] = useState(false);
@@ -52,6 +54,7 @@ export function App() {
         {face.error && <span className="muted small">({face.error}, using mock)</span>}
         {face.calibrating && <span className="muted small">Look at the screen normally for a sec...</span>}
         <PetStyleToggle />
+        <SmileSoundToggle />
       </section>
       <FaceDebug face={face} />
 

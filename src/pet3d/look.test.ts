@@ -28,3 +28,19 @@ describe('exaggerate', () => {
     expect(exaggerate({ ...NEUTRAL_FRAME, smile: 0.4 }).smile).toBeGreaterThan(0.8);
   });
 });
+
+import { SmileTrigger } from './exaggerate';
+describe('SmileTrigger', () => {
+  it('fires once per smile, ignores flicker, respects cooldown', () => {
+    const tr = new SmileTrigger();
+    expect(tr.update(0.9, 0)).toBe(false);      // must hold briefly
+    expect(tr.update(0.9, 200)).toBe(true);     // fires
+    expect(tr.update(0.9, 400)).toBe(false);    // still smiling: no repeat
+    expect(tr.update(0.5, 500)).toBe(false);    // dips, but not below OFF
+    expect(tr.update(0.9, 600)).toBe(false);    // so no new smile
+    tr.update(0.1, 700);                        // smile ended
+    tr.update(0.9, 800); expect(tr.update(0.9, 1000)).toBe(false); // too soon (cooldown)
+    tr.update(0.1, 1100);
+    tr.update(0.9, 2500); expect(tr.update(0.9, 2700)).toBe(true);  // later smile fires
+  });
+});

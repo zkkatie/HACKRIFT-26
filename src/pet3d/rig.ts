@@ -2,6 +2,7 @@
 // maps an ExpressionFrame onto them. Characters only differ in how they're built and how their
 // mouth/beak moves (their own update()).
 import * as THREE from 'three';
+import { SmileTrigger } from './exaggerate';
 import type { ExpressionFrame } from '../contracts';
 
 export const INK = '#2b2b2b';
@@ -48,6 +49,8 @@ export interface Rig {
   armRest: number;
   /** 1 for wings that pivot at their middle, -1 for arms that pivot at the shoulder. */
   armSign?: number;
+  /** Smile-hop state (created on first frame). */
+  joy?: { trigger: SmileTrigger; start: number };
   /** Character-specific bits (beak or mouth). */
   update(f: ExpressionFrame, ease: (cur: number, target: number) => number): void;
 }
@@ -72,6 +75,7 @@ export function addShadow(root: THREE.Group, y: number) {
     new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.1, depthWrite: false }),
   );
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = y;
+  shadow.name = 'shadow'; shadow.userData.baseY = y;
   root.add(shadow);
 }
 
@@ -82,7 +86,8 @@ export function animate(d: Rig, f: ExpressionFrame, away: boolean, t: number, k:
 
   // Gesture reactions (hand gestures from the camera)
   const happyHop = g === 'Thumb_Up' || g === 'Victory' || g === 'ILoveYou';
-  d.root.position.y = ease(d.root.position.y, happyHop ? Math.abs(Math.sin(t * 9)) * 0.18 : 0);
+  // Gesture hop: smooth bounce (abs(sin) had a sharp kink at the bottom that looked jerky)
+  d.root.position.y = ease(d.root.position.y, happyHop ? (0.5 - 0.5 * Math.cos(t * 12)) * 0.16 : 0);
   const s = d.armSign ?? 1;
   d.armR.rotation.z = g === 'Open_Palm'
     ? s * (-d.armRest - 0.9 - Math.sin(t * 14) * 0.5)
@@ -121,8 +126,27 @@ export function animate(d: Rig, f: ExpressionFrame, away: boolean, t: number, k:
   d.browL.rotation.z = ease(d.browL.rotation.z, -tilt);
   d.browR.rotation.z = ease(d.browR.rotation.z, tilt);
 
+  // Shadow stays on the floor and shrinks while the pet is in the air.
+  const sh = d.root.getObjectByName('shadow');
+  if (sh) {
+    sh.position.y = (sh.userData.baseY as number) - d.root.position.y / Math.max(0.01, d.root.scale.y);
+    const k2 = 1 - Math.min(0.4, d.root.position.y * 1.5);
+    sh.scale.set(k2, k2, 1);
+  }
+
   d.cheekMat.opacity = ease(d.cheekMat.opacity, 0.12 + f.smile * 0.75);
-  // A happy little bob when grinning, so a smile reads even from across the room.
-  if (!happyHop) d.root.position.y += Math.max(0, Math.sin(t * 5)) * 0.035 * f.smile;
+
+  // Smile hop: one smooth jump with squash-and-stretch when a smile starts (not a constant wobble).
+  const joy = (d.joy ??= { trigger: new SmileTrigger(), start: -10 });
+  if (!away && joy.trigger.update(f.smile, t * 1000)) joy.start = t;
+  const p = (t - joy.start) / 0.55; // 0..1 over the hop
+  if (p >= 0 && p < 1 && !happyHop) {
+    const up = Math.sin(Math.PI * p);              // smooth up and down
+    d.root.position.y = up * 0.2;
+    const squash = Math.sin(Math.PI * 2 * p) * 0.07; // stretch going up, squash on landing
+    d.root.scale.set(1 - squash * 0.5, 1 + squash, 1 - squash * 0.5);
+  } else {
+    d.root.scale.set(1, 1, 1);
+  }
   d.update(f, ease);
 }

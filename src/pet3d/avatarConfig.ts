@@ -36,7 +36,7 @@ export const GLASSES: { id: Glasses; label: string }[] = [
 
 export const PRESETS: AvatarConfig[] = [
   {
-    name: 'Fauz', skin: '#b07850', hair: 'bun', hairColor: '#1d1a18', facialHair: 'beard',
+    name: 'Asri', skin: '#b07850', hair: 'bun', hairColor: '#1d1a18', facialHair: 'beard',
     glasses: 'goggles', shirt: '#1f1f1f', stripes: true, eyes: '#3b2a20',
   },
   {
