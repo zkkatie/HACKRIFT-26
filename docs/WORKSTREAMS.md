@@ -3,10 +3,13 @@
 Scaffold works end to end. Each person owns a folder; search `TODO(P#)` for your starting points.
 
 ## P1: Face tracking (`src/face/`)
-- [ ] Verify head-pose signs in `headAngles()` on a real webcam (turn right → yaw +)
-- [ ] Tune `LOOK_AWAY_*` thresholds and the smoothing alpha
-- [ ] Optional: self-host the MediaPipe wasm + model in `/public` so the demo doesn't depend on venue wifi
-- [ ] Optional: unit tests for `toFrame` with recorded blendshape samples
+- [ ] Verify head-pose signs on a real webcam: open `?debug` (or press `d`), flip `HEAD_SIGN` if needed
+- [ ] Tune `LOOK_AWAY_*` thresholds and the smoothing alpha with the debug panel
+- [x] Self-host the MediaPipe wasm + model (`public/mediapipe`), CDN only as backup
+- [x] Neutral-face calibration (auto on first camera start, "Recalibrate" in the debug panel)
+- [x] Steady look-away (no flicker on quick glances), GPU → CPU fallback, 30 fps cap
+- [x] Unit tests for `toFrame`, calibration, smoothing, look-away
+- [ ] Test on a phone (front camera) and on the venue wifi
 - Extra: impact slide (global scale + popo roadmap)
 
 ## P2: Pet + UI (`src/pet/`, `App.tsx`, `styles.css`)

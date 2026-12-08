@@ -18,6 +18,8 @@ npm test             # unit tests (baseline + crisis filter)
 - **Call across two laptops on the same wifi:** `HTTPS=1 npm run dev`, open `https://<your-ip>:5173` on the 2nd laptop
   and accept the self-signed cert (browsers only allow the webcam on https or localhost).
 - **No webcam / camera denied:** the app falls back to a mock face stream automatically. "Use mock face" forces it.
+- **Face debug panel:** add `?debug` to the URL or press `d`. Live values, fps, look-away state, recalibrate.
+- **Offline-safe:** the face model is in `public/mediapipe`, and `npm install` copies the wasm there. No CDN needed at the venue.
 
 ## Stack (and why)
 
