@@ -19,6 +19,7 @@ npm test             # unit tests (baseline + crisis filter)
   and accept the self-signed cert (browsers only allow the webcam on https or localhost).
 - **No webcam / camera denied:** the app falls back to a mock face stream automatically. "Use mock face" forces it.
 - **Face debug panel:** add `?debug` to the URL or press `d`. Live values, fps, look-away state, recalibrate.
+- **3D pet:** the "Pet: 3D / 2D" button switches between the 3D duck (`src/pet3d/`) and the 2D pet (`src/pet/`). Same props, so either works on every screen.
 - **Offline-safe:** the face model is in `public/mediapipe`, and `npm install` copies the wasm there. No CDN needed at the venue.
 
 ## Stack (and why)

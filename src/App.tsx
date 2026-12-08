@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import type { CheckInEntry } from './contracts';
 import { useExpressionStream } from './face/useExpressionStream'; // P1
 import { FaceDebug } from './face/FaceDebug';                      // P1 (?debug or press d)
-import { Pet } from './pet/Pet';                                    // P2
+import { PetView as Pet, PetStyleToggle } from './pet3d/PetView';  // P2 2D pet or 3D duck
 import { CheckIn } from './checkin/CheckIn';                        // P3
 import { Timeline, TrendCard } from './checkin/Timeline';           // P3
 import { computeTrend } from './checkin/baseline';                  // P3
@@ -46,6 +46,7 @@ export function App() {
         {(face.status === 'live' || face.status === 'mock') && <button onClick={face.stop}>Stop</button>}
         {face.error && <span className="muted small">({face.error}, using mock)</span>}
         {face.calibrating && <span className="muted small">Look at the screen normally for a sec...</span>}
+        <PetStyleToggle />
       </section>
       <FaceDebug face={face} />
 

@@ -28,9 +28,13 @@ type LookInputs = Pick<ExpressionFrame, 'headYaw' | 'headPitch' | 'gazeX' | 'gaz
  * A 15 deg head turn plus a 15 deg eye turn is clearly off-screen even though neither is big alone.
  */
 export function lookDirection(f: LookInputs, tune: FaceTuning = DEFAULT_TUNING) {
+  // Up/down eye readings get unreliable as the eyelids close (looking down droops them), so fade
+  // the eyes' vertical contribution out as the lids close and lean on head pitch instead.
+  const lids = (f.blinkL + f.blinkR) / 2;
+  const eyeTrust = clamp(1 - (lids - 0.3) / 0.4);
   return {
     side: f.headYaw + tune.eyeWeightX * f.gazeX,
-    vertical: f.headPitch + tune.eyeWeightY * f.gazeY,
+    vertical: f.headPitch + tune.eyeWeightY * f.gazeY * eyeTrust,
   };
 }
 
@@ -116,18 +120,49 @@ export function applyCalibration(f: ExpressionFrame, c: Calibration, tune: FaceT
 
 // ---------------------------------------------------------------------------------------------
 
-/** Exponential smoothing so the pet doesn't jitter. alpha: 0 = frozen, 1 = raw. */
-export function smooth(prev: ExpressionFrame, next: ExpressionFrame, alpha = 0.5): ExpressionFrame {
-  if (!prev.faceFound) return next;
-  const l = (a: number, b: number) => a + (b - a) * alpha;
-  return {
-    ...next,
-    smile: l(prev.smile, next.smile), mouthOpen: l(prev.mouthOpen, next.mouthOpen),
-    blinkL: next.blinkL, blinkR: next.blinkR, // blinks stay snappy
-    browUp: l(prev.browUp, next.browUp), browDown: l(prev.browDown, next.browDown),
-    gazeX: l(prev.gazeX, next.gazeX), gazeY: l(prev.gazeY, next.gazeY),
-    headYaw: l(prev.headYaw, next.headYaw), headPitch: l(prev.headPitch, next.headPitch), headRoll: l(prev.headRoll, next.headRoll),
-  };
+// ---------------------------------------------------------------------------------------------
+// One Euro filter (Casiez et al. 2012): heavy smoothing when you hold still (no jitter), light
+// smoothing when you move fast (no lag). The standard filter for face and hand tracking.
+
+export class OneEuro {
+  private x: number | null = null;
+  private dx = 0;
+  private t = 0;
+  constructor(private minCutoff = 1.2, private beta = 0.4, private dCutoff = 1) {}
+
+  private static alpha(cutoff: number, dt: number) {
+    const tau = 1 / (2 * Math.PI * cutoff);
+    return 1 / (1 + tau / dt);
+  }
+
+  filter(value: number, tMs: number): number {
+    if (this.x === null) { this.x = value; this.t = tMs; return value; }
+    const dt = Math.max(1e-3, (tMs - this.t) / 1000);
+    this.t = tMs;
+    const aD = OneEuro.alpha(this.dCutoff, dt);
+    this.dx = aD * ((value - this.x) / dt) + (1 - aD) * this.dx;
+    const a = OneEuro.alpha(this.minCutoff + this.beta * Math.abs(this.dx), dt);
+    this.x = a * value + (1 - a) * this.x;
+    return this.x;
+  }
+
+  reset() { this.x = null; this.dx = 0; }
+}
+
+const FILTERED = ['smile', 'mouthOpen', 'browUp', 'browDown', 'gazeX', 'gazeY', 'headYaw', 'headPitch', 'headRoll'] as const;
+
+/** Smooths every continuous channel of an ExpressionFrame. Blinks stay raw so they look snappy. */
+export class ExpressionFilter {
+  private f = Object.fromEntries(FILTERED.map(k => [k, new OneEuro()])) as Record<(typeof FILTERED)[number], OneEuro>;
+
+  apply(frame: ExpressionFrame): ExpressionFrame {
+    if (!frame.faceFound) return frame;
+    const out = { ...frame };
+    for (const k of FILTERED) out[k] = this.f[k].filter(frame[k], frame.t);
+    return out;
+  }
+
+  reset() { for (const k of FILTERED) this.f[k].reset(); }
 }
 
 /**
