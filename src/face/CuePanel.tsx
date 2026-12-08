@@ -1,6 +1,7 @@
 // Live non-verbal cue chips plus a running summary. Describes behaviour, never emotions.
 import { useRef } from 'react';
 import type { ExpressionFrame } from '../contracts';
+import { useExpressionFrame, type ExpressionSource } from './expressionStore';
 import { CueDetector, CUES, summariseCues, type CueSnapshot } from './cues';
 
 const EMPTY: CueSnapshot = { active: [], counts: {}, blinkRate: null };
@@ -40,4 +41,9 @@ export function CuePanel({ frame, title = 'Non-verbal cues', resetKey }: { frame
       <p className="muted small cue-note">What the camera sees, not what someone feels. Ask, don't assume.</p>
     </div>
   );
+}
+
+export function TrackedCues({ source, title }: { source: ExpressionSource; title?: string }) {
+  const frame = useExpressionFrame(source);
+  return <CuePanel frame={frame} title={title} />;
 }

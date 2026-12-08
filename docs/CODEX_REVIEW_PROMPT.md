@@ -1,40 +1,32 @@
-You are reviewing Mirrorpet, a hackathon web app (HackRift 2026, judged on 11 Dec). Review the code for bugs, performance and ways to improve it, then fix the most important issues.
+<task>
+Review Mirrorpet on the face-tracking branch for HackRift 2026. First, reproduce and fix the reported blank screen. Then review the critical demo flows for correctness, performance, privacy, and reliability. Implement confirmed, focused fixes and rank larger improvements for follow-up.
 
-## What the app does
-- The webcam drives a cartoon pet's face (duck or a custom Mii-style character), fully on-device with MediaPipe (face landmarker, gesture recognizer, pose landmarker).
-- A 30-second daily check-in compares the user to their own baseline.
-- Users can join a voice call as their pet. The other side receives expression numbers over a WebRTC data channel plus disguised audio. Video never leaves the device.
-- A non-verbal cue detector reports observable behaviour (nodding, looking away, hand at face). It must never label emotions.
+Mirrorpet uses React, TypeScript, Vite, Three.js, and MediaPipe. Webcam tracking drives a 2D or 3D avatar on-device. Users can do a daily check-in and join a WebRTC voice call as their avatar. The call shares avatar data and observable non-verbal cues. The listener sees a cue summary and the camera user sees what is shared.
+</task>
 
-## Stack
-Vite 8, React 19, TypeScript (strict), three.js, @mediapipe/tasks-vision 1.3, Vitest. Node 22 on Windows. Branch: `face-tracking`.
+<startup>
+1. Read the repo instructions, README, package scripts, git status, and recent commits. Preserve existing work.
+2. Run npm run dev and open the app in a browser. Check the first-load screen, then try **Use mock face** if the app mounts. Capture the first actionable console error, stack trace, failed request, or asset error. If needed, compare normal startup with camera unavailable or blocked.
+3. Treat the reported React Maximum update depth warning as a lead. Confirm whether it causes the blank screen. Trace any repeating render, effect, or subscription to the update that starts it. Also check model loading, WebGL initialization, and error handling if the warning does not explain the failure.
+4. Make the smallest root-cause fix. Reload and verify the app stays mounted and interactive with the mock face active. Add a focused regression test if the current test setup can cover the failure.
+</startup>
 
-## Where to look
-- `src/face/`: tracking hook (`useExpressionStream.ts`), blendshape maths, calibration, One Euro filter, gestures, pose, cues, debug panel.
-- `src/pet3d/`: three.js rig, duck, avatar builder, character editor, exaggeration curves, smile chime.
-- `src/voice/` and `public/voice/pitch-shifter.js`: AudioWorklet voice disguise and lip-sync.
-- `src/call/`: WebRTC call, relay fallback, message handling.
-- `src/contracts.ts`: shared types used by the whole team.
+<review>
+- Tracking and rendering. Inspect src/App.tsx, src/face/useExpressionStream.ts, src/face/CuePanel.tsx, and src/pet3d/. Check for rerenders driven by per-frame data, repeated model inference, duplicate loops, and Three.js resources retained across avatar changes. Check mirroring and wink calibration, mouth shapes, arm tracking, and gesture fallback.
+- Camera, audio, and call lifecycle. Trace device permissions, mount and unmount, camera start and stop, switching to mock mode, joining and leaving calls, and repeated mic tests. Check for leftover tracks, timers, subscriptions, animation frames, audio nodes, recorders, and peer connections. Trace mic-test recording separately from call audio to distinguish capture issues from call processing or transport.
+- Privacy and call reliability. Inspect src/call/, server/signal.js, and src/storage.ts. Inventory what is transmitted on the WebRTC and relay paths and what is stored locally. Check that camera frames, images, and raw landmarks stay on-device and that the UI accurately describes shared data. Review input validation, size bounds, and graceful handling of malformed call data. Verify that cues describe observable behaviour and that check-in comparisons use the user's own baseline.
+- Demo fallbacks. Check that 2D or mock mode remains usable when camera permission, WebGL, or MediaPipe initialization fails. Confirm meaningful feedback for mic denial, disconnected calls, and insecure LAN origins.
+- Performance. Measure a relevant baseline before each optimization where possible, such as render counts during a fixed mock session, frame time, or model inference frequency. Recheck the same scenario after the fix. Label any unmeasured optimization as a proposal.
+</review>
 
-## Check for
-1. **Correctness:** wrong maths (angles, mirroring, left/right), race conditions in async setup and teardown, stale closures in React hooks, effects that run too often, state set on every frame.
-2. **Performance:** the camera loop runs at up to 30 fps with three models. Look for repeated allocations in hot paths, models running on the same frame, React re-renders per frame, three.js objects, geometries, materials or textures not disposed, and a WebGL context that is never released.
-3. **Leaks and cleanup:** camera and mic tracks, AudioContexts, MediaRecorders, animation frames, intervals, event listeners and RTCPeerConnections must all stop on unmount, on stop and on call end.
-4. **Privacy promises:** confirm no video frame, image or raw landmark array is sent over the network or stored. Only `ExpressionFrame` numbers and audio go over a call. Flag anything that breaks this.
-5. **Security:** everything that arrives over the data channel is untrusted. Check it is validated (`sanitizeLook` is the pattern). Look for unchecked JSON, unbounded sizes and anything that could crash the receiver.
-6. **Audio:** dropouts or clicks in the pitch shifter, compressor settings, and the voice test recording and playback flow.
-7. **Robustness:** no camera, camera denied, no WebGL, GPU delegate failure, a model file that fails to load, Safari, and http on a LAN IP (not a secure context).
-8. **Code quality:** dead code, duplicated helpers, unclear names, missing tests for pure functions.
+<constraints>
+Preserve the current design, demo flows, local-data guarantees, and compatibility of src/contracts.ts. Keep changes small and avoid adding cloud services or expanding the data shared with peers. Focus security work on defensive review, validation, and fixes. Leave speculative refactors and dependency upgrades as follow-up proposals. Leave changes in the working tree for review.
+</constraints>
 
-## Rules
-- Do not change `src/contracts.ts` types in a breaking way. Optional additions are fine; say why.
-- Do not add any cloud service or send any new data off the device.
-- Keep public exports and component props the same unless a change is clearly needed; list every change.
-- Keep the visual style and behaviour the same unless you are fixing a bug.
-- Small, focused commits with imperative messages under 50 characters (for example "Dispose avatar textures on rebuild").
-- After each change, run `npx tsc -b`, `npx vitest run` and `npm run build`. All must pass.
+<verification>
+Run npm run typecheck, npm test, and npm run build. A passing build does not prove the app renders. Run a browser smoke test covering a cold load, mock face, cue panel, 2D/3D switch, and check-in. If supported, connect two browser tabs using the same call room as host and listener, verify the shared cues, and check that both sides recover after ending and rejoining. Report any browser or device limits explicitly. List a short real-device check for wink direction, talking, waving, thumbs-up, mic playback, and call audio.
+</verification>
 
-## Output
-1. A findings table, most severe first: severity (bug / perf / privacy / security / quality), file and line, what is wrong, a concrete failure case, and the fix.
-2. Then fix the top items (all bugs, privacy and security issues, and the biggest performance wins), with tests for anything pure.
-3. End with a short list of what you changed, what you chose not to change and why, and anything a human should test on a real webcam and microphone.
+<report>
+Start with whether the app now renders and the evidence for the root cause. List confirmed findings by severity with file and line, user impact, and the fix or next step. Include browser and command results, any before-and-after measurements, and the real-device checks still pending. Finish with up to three ranked improvements, each with expected impact and rough effort.
+</report>

@@ -4,6 +4,8 @@ import { applyCalibration, computeCalibration, gazeTrust, isLookingAway, NO_CALI
 import { assessLighting } from './lighting';
 import { GestureSmoother } from './gestures';
 import { clipDuration, frameAt, makeClip, parseClip } from './clips';
+import { demoClip } from './demoClip';
+import { CueDetector } from './cues';
 import { FaceSignalAccumulator } from './wellbeing';
 import { MouthFromVoice } from '../voice/voiceDisguise';
 import { closestFace } from './useExpressionStream';
@@ -85,6 +87,34 @@ describe('clips', () => {
     expect(parseClip(JSON.stringify(clip))?.frames.length).toBe(30);
     expect(parseClip('{"hello":1}')).toBeNull();
     expect(parseClip('not json')).toBeNull();
+  });
+
+  it('preserves mouth shapes, arms and hand-to-face cues in demo clips', () => {
+    const recorded = makeClip([frame({
+      t: 1000, mouthPucker: 0.6, mouthWide: 0.2, arms: { r: [1.2, 0.5] }, handToFace: true,
+    })], 'Demo');
+    expect(frameAt(parseClip(JSON.stringify(recorded))!, 0)).toMatchObject({
+      mouthPucker: 0.6, mouthWide: 0.2, arms: { r: [1.2, 0.5] }, handToFace: true,
+    });
+  });
+
+  it('rejects clips with damaged or out-of-order frames anywhere in the recording', () => {
+    expect(parseClip(JSON.stringify({ ...clip, frames: [...clip.frames, null] }))).toBeNull();
+    expect(parseClip(JSON.stringify({ ...clip, frames: [...clip.frames].reverse() }))).toBeNull();
+  });
+
+  it('includes winks, distinct mouth shapes, arm motion and cues in the bundled demo', () => {
+    expect(demoClip).not.toBeNull();
+    const frames = demoClip!.frames;
+    expect(frames.some(f => f.blinkL === 1 && f.blinkR === 0)).toBe(true);
+    expect(frames.some(f => f.blinkR === 1 && f.blinkL === 0)).toBe(true);
+    expect(frames.some(f => f.mouthWide && f.mouthOpen)).toBe(true);
+    expect(frames.some(f => f.mouthPucker && f.mouthOpen)).toBe(true);
+    expect(frames.some(f => f.arms?.r)).toBe(true);
+    expect(frames.some(f => f.gesture === 'Thumb_Up' && !f.arms)).toBe(true);
+    const detector = new CueDetector();
+    const last = frames.map(f => detector.update(f)).at(-1);
+    expect(last?.counts).toMatchObject({ smiling: 1, talking: 1, lookingAway: 1 });
   });
 });
 

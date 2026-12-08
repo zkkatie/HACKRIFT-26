@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FaceLandmarker, GestureRecognizer, PoseLandmarker } from '@mediapipe/tasks-vision';
 import type { ExpressionFrame } from '../contracts';
 import { NEUTRAL_FRAME } from '../contracts';
+import { createExpressionStore } from './expressionStore';
 import { load, save } from '../storage';
 import {
   applyCalibration, computeCalibration, ExpressionFilter, gazeTrust, INITIAL_AWAY, isLookingAway, NO_CALIBRATION,
@@ -39,7 +40,6 @@ const CALIBRATION_KEY = 'face-calibration-v2';
 const MIN_CALIBRATION_FRAMES = 10; // ~1/3 of the window must actually see a face
 
 export type StreamStatus = 'idle' | 'loading' | 'live' | 'mock' | 'replay' | 'error';
-type Listener = (f: ExpressionFrame) => void;
 
 async function createLandmarker(): Promise<{ landmarker: FaceLandmarker; info: string; wasm: string }> {
   const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
@@ -85,7 +85,8 @@ export function closestFace(faces: { x: number }[][] | undefined): number {
 
 export function useExpressionStream() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [frame, setFrame] = useState<ExpressionFrame>(NEUTRAL_FRAME);
+  const [frames] = useState(createExpressionStore);
+  const { publish: emit, subscribe } = frames;
   const [status, setStatus] = useState<StreamStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [engine, setEngine] = useState<string | null>(null);
@@ -96,7 +97,6 @@ export function useExpressionStream() {
     const c = load<Partial<Calibration> | null>(CALIBRATION_KEY, null);
     return c ? { ...NO_CALIBRATION, ...c } : null; // older saves lack the newer fields
   });
-  const listeners = useRef(new Set<Listener>());
   const stopRef = useRef<() => void>(() => {});
   const calibRef = useRef<Calibration>(calibration ?? NO_CALIBRATION);
   const [tuning, setTuningState] = useState<FaceTuning>(loadTuning);
@@ -110,17 +110,6 @@ export function useExpressionStream() {
   const [recording, setRecording] = useState(false);
   const [playing, setPlaying] = useState<string | null>(null);
   const recRef = useRef<{ frames: ExpressionFrame[]; unsub: () => void; timer: ReturnType<typeof setTimeout> } | null>(null);
-
-  const emit = useCallback((f: ExpressionFrame) => {
-    setFrame(f);
-    listeners.current.forEach(l => l(f));
-  }, []);
-
-  /** Subscribe without re-rendering (used by the call to send frames). */
-  const subscribe = useCallback((l: Listener) => {
-    listeners.current.add(l);
-    return () => { listeners.current.delete(l); };
-  }, []);
 
   /** Record the user's neutral face for ~1.5 s. Ask them to look at the screen normally. */
   const calibrate = useCallback((auto = false) => {
@@ -155,9 +144,13 @@ export function useExpressionStream() {
   const startMock = useCallback(() => {
     stopRef.current();
     setStatus('mock'); setEngine('mock'); setPlaying(null);
-    let raf = 0;
-    const loop = () => {
-      const t = performance.now(), s = t / 1000;
+    let raf = 0, nextFrame = 0;
+    const loop = (t: number) => {
+      raf = requestAnimationFrame(loop);
+      if (t < nextFrame) return;
+      const interval = 1000 / MAX_FPS;
+      nextFrame = t - nextFrame > interval ? t + interval : nextFrame + interval;
+      const s = t / 1000;
       const f: ExpressionFrame = {
         ...NEUTRAL_FRAME, t, faceFound: true,
         smile: (Math.sin(s * 0.7) + 1) / 2,
@@ -166,7 +159,6 @@ export function useExpressionStream() {
         gazeX: Math.sin(s * 0.5) * 0.6, headRoll: Math.sin(s * 0.3) * 0.2,
       };
       emit({ ...f, lookingAway: isLookingAway(f, tuningRef.current) });
-      raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     stopRef.current = () => cancelAnimationFrame(raf);
@@ -182,32 +174,59 @@ export function useExpressionStream() {
       startMock();
       return;
     }
-    // Load the model and open the camera at the same time.
-    const camPromise = navigator.mediaDevices.getUserMedia({
-      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
-      audio: false,
-    });
-    camPromise.catch(() => {}); // handled below; avoids an "unhandled rejection" if the model fails first
+    let stream: MediaStream | undefined;
+    let video: HTMLVideoElement | undefined;
+    let model: FaceLandmarker | undefined;
+    let gestures: GestureRecognizer | null = null;
+    let pose: PoseLandmarker | null = null;
+    let stopped = false;
+    let raf = 0;
+    stopRef.current = () => {
+      if (stopped) return;
+      stopped = true;
+      liveRef.current = false;
+      cancelAnimationFrame(raf);
+      stream?.getTracks().forEach(track => track.stop());
+      if (video?.srcObject === stream && video) video.srcObject = null;
+      model?.close();
+      gestures?.close();
+      pose?.close();
+      collectRef.current = null;
+      setCalibrating(false);
+      setGestureStatus('off');
+      setLighting('unknown');
+    };
+    const fallback = (e: unknown) => {
+      setError(e instanceof Error ? e.message : String(e));
+      startMock();
+    };
     try {
-      const [{ landmarker, info, wasm }, stream] = await Promise.all([createLandmarker(), camPromise]);
-      const video = videoRef.current ?? document.createElement('video');
-      video.srcObject = stream; video.muted = true; video.playsInline = true;
-      await video.play();
+      const camera = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
+        audio: false,
+      });
+      if (stopped) { camera.getTracks().forEach(track => track.stop()); return; }
+      stream = camera;
+      const { landmarker, info, wasm } = await createLandmarker();
+      if (stopped) { landmarker.close(); return; }
+      model = landmarker;
+      const input = videoRef.current ?? document.createElement('video');
+      video = input;
+      input.srcObject = camera; input.muted = true; input.playsInline = true;
+      await input.play();
+      if (stopped) return;
       setStatus('live'); setEngine(info);
       liveRef.current = true;
 
       // Gestures load in the background; face tracking doesn't wait for them.
-      let gestures: GestureRecognizer | null = null;
-      let stopped = false;
       const smoother = new GestureSmoother();
       if (tuningRef.current.gestures) {
         setGestureStatus('loading');
         createGestureRecognizer(wasm)
           .then(g => { if (stopped) g.close(); else { gestures = g; setGestureStatus('on'); } })
-          .catch(e => { console.warn('[face] gestures unavailable', e); setGestureStatus('failed'); });
+          .catch(e => { if (!stopped) { console.warn('[face] gestures unavailable', e); setGestureStatus('failed'); } });
       } else setGestureStatus('off');
       // Arm tracking also loads in the background (shares the gestures on/off switch).
-      let pose: PoseLandmarker | null = null;
       const armSmoother = new ArmSmoother();
       let arms: ExpressionFrame['arms'];
       let handToFace = false;
@@ -217,10 +236,9 @@ export function useExpressionStream() {
           .catch(e => console.warn('[face] arm tracking unavailable', e));
       }
 
-      const liveStream = stream;
       const startedAt = performance.now();
       let autoCalibrated = calibRef.current !== NO_CALIBRATION;
-      let prev = NEUTRAL_FRAME, away = INITIAL_AWAY, raf = 0, lastTs = -1, lastVideoTime = -1;
+      let prev = NEUTRAL_FRAME, away = INITIAL_AWAY, lastTs = -1, lastVideoTime = -1;
       let frameNo = 0, lastLight = 0;
       let gesture: ExpressionFrame['gesture'];
       const filter = new ExpressionFilter();
@@ -229,18 +247,20 @@ export function useExpressionStream() {
         raf = requestAnimationFrame(loop);
         const ts = performance.now();
         // Skip if no new camera frame yet (running the model twice on one frame wastes time), or over the fps cap.
-        if (video.readyState < 2 || video.currentTime === lastVideoTime || ts - lastTs < 1000 / MAX_FPS) return;
-        lastTs = ts; lastVideoTime = video.currentTime; frameNo++;
+        if (input.readyState < 2 || input.currentTime === lastVideoTime || ts - lastTs < 1000 / MAX_FPS) return;
+        lastTs = ts; lastVideoTime = input.currentTime; frameNo++;
 
-        if (ts - lastLight > LIGHT_CHECK_MS) { lastLight = ts; setLighting(measureLighting(video)); }
+        if (ts - lastLight > LIGHT_CHECK_MS) { lastLight = ts; setLighting(measureLighting(input)); }
 
-        const res = landmarker.detectForVideo(video, ts);
+        let res: ReturnType<FaceLandmarker['detectForVideo']>;
+        try { res = landmarker.detectForVideo(input, ts); }
+        catch (e) { fallback(e); return; }
         const who = closestFace(res.faceLandmarks);
         const cats = res.faceBlendshapes?.[who]?.categories;
 
         if (gestures && tuningRef.current.gestures && frameNo % GESTURE_EVERY === 0) {
           try {
-            const g = gestures.recognizeForVideo(video, ts);
+            const g = gestures.recognizeForVideo(input, ts);
             const top = g.gestures?.[0]?.[0];
             gesture = smoother.update(top?.categoryName, top?.score ?? 0, ts);
           } catch { /* a dropped gesture frame is fine */ }
@@ -248,12 +268,12 @@ export function useExpressionStream() {
         // Arms: offset by one frame from gestures so the two models don't run on the same frame.
         if (pose && tuningRef.current.gestures && frameNo % POSE_EVERY === 1) {
           try {
-            const p = (pose as PoseLandmarker).detectForVideo(video, ts);
-            const aspect = video.videoWidth / Math.max(1, video.videoHeight);
+            const p = pose.detectForVideo(input, ts);
+            const aspect = input.videoWidth / Math.max(1, input.videoHeight);
             arms = armSmoother.update(armsFromPose(p.landmarks?.[0], aspect), ts);
             handToFace = handNearFace(p.landmarks?.[0], aspect);
           } catch { /* a dropped pose frame is fine */ }
-        } else if (!tuningRef.current.gestures) arms = undefined;
+        } else if (!tuningRef.current.gestures) { arms = undefined; handToFace = false; }
 
         // First time a face is seen with no saved calibration, calibrate automatically.
         if (cats && !autoCalibrated && ts - startedAt > AUTO_CALIBRATE_DELAY && !collectRef.current) {
@@ -293,31 +313,16 @@ export function useExpressionStream() {
         emit(prev);
       };
       raf = requestAnimationFrame(loop);
-      stopRef.current = () => {
-        stopped = true;
-        liveRef.current = false;
-        cancelAnimationFrame(raf);
-        liveStream.getTracks().forEach(tr => tr.stop());
-        landmarker.close();
-        (gestures as GestureRecognizer | null)?.close();
-        (pose as PoseLandmarker | null)?.close();
-        collectRef.current = null;
-        setCalibrating(false);
-        setGestureStatus('off');
-        setLighting('unknown');
-      };
     } catch (e) {
-      // Release the camera if it opened but the model (or playback) failed.
-      camPromise.then(s => s.getTracks().forEach(tr => tr.stop())).catch(() => {});
-      setError(e instanceof Error ? e.message : String(e));
-      startMock(); // demo never dies: fall back to the synthetic stream
+      if (!stopped) fallback(e);
     }
   }, [emit, startMock, calibrate]);
 
   const stop = useCallback(() => {
     stopRef.current(); stopRef.current = () => {};
     setStatus('idle'); setEngine(null); setPlaying(null);
-  }, []);
+    emit(NEUTRAL_FRAME); setError(null);
+  }, [emit]);
 
   // ---- Record / replay ------------------------------------------------------------------------
 
@@ -337,7 +342,7 @@ export function useExpressionStream() {
   const startRecording = useCallback(() => {
     if (recRef.current) return;
     const frames: ExpressionFrame[] = [];
-    const unsub = subscribe(f => frames.push(f));
+    const unsub = subscribe(f => { if (f.t > 0) frames.push(f); });
     const timer = setTimeout(() => stopRecording(), MAX_CLIP_MS);
     recRef.current = { frames, unsub, timer };
     setRecording(true);
@@ -349,12 +354,18 @@ export function useExpressionStream() {
     const dur = Math.max(1, clipDuration(clip));
     const t0 = performance.now();
     let raf = 0;
+    let previous: ExpressionFrame | undefined;
+    let previousCycle = -1;
     const tick = () => {
       const now = performance.now();
       const elapsed = now - t0;
       if (!loop && elapsed > dur) { stop(); return; }
+      const cycle = Math.floor(elapsed / dur);
       const f = frameAt(clip, elapsed % dur);
-      if (f) emit({ ...f, t: now }); // fresh timestamps so consumers' throttles work
+      if (f && (f !== previous || cycle !== previousCycle)) {
+        previous = f; previousCycle = cycle;
+        emit({ ...f, t: now });
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -370,10 +381,17 @@ export function useExpressionStream() {
     setClips(cs => { const next = [clip, ...cs].slice(0, 12); saveClips(next); return next; });
   }, []);
 
-  useEffect(() => () => { stopRef.current(); recRef.current?.unsub(); }, []);
+  useEffect(() => () => {
+    stopRef.current();
+    if (recRef.current) {
+      recRef.current.unsub();
+      clearTimeout(recRef.current.timer);
+      recRef.current = null;
+    }
+  }, []);
 
   return {
-    frame, status, error, videoRef, start, startMock, stop, subscribe,
+    frames, status, error, videoRef, start, startMock, stop, subscribe,
     /** Which model source/delegate loaded, e.g. "local GPU". For the debug panel. */
     engine,
     /** 'dark' / 'backlit' when the light is bad for tracking (show LIGHTING_HINT). */

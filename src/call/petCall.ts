@@ -1,21 +1,32 @@
 // P4: "call as pet". WebRTC with AUDIO + a data channel of ExpressionFrames. No video track, ever.
 // If the P2P data channel isn't open (bad wifi / firewall), frames go through the signalling server instead.
 import type { CallMessage } from '../contracts';
+import { readCallMessage, type ValidatedCallMessage } from './messages';
 
 export type CallState = 'idle' | 'waiting' | 'connecting' | 'p2p' | 'relay' | 'ended' | 'error';
 
 interface Options {
   room: string;
   sendAudio: boolean;
-  onMessage: (m: CallMessage) => void;
+  onMessage: (m: ValidatedCallMessage) => void;
   onState: (s: CallState, detail?: string) => void;
   onRemoteAudio: (s: MediaStream) => void;
   /** Optional: supply the mic stream (e.g. the on-device voice disguise). Defaults to the plain mic. */
-  getMic?: () => Promise<MediaStream>;
+  getMic?: (signal: AbortSignal) => Promise<{ stream: MediaStream; stop(): void }>;
 }
 
 const ICE: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
 const RELAY_AFTER_MS = 6000;
+const MAX_SIGNAL_BYTES = 64 * 1024;
+const MAX_MESSAGE_BYTES = 4096;
+
+function parseObject(data: unknown, limit: number) {
+  if (typeof data !== 'string' || data.length > limit) return;
+  try {
+    const value = JSON.parse(data);
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  } catch { /* ignore malformed input */ }
+}
 
 export function startPetCall(o: Options) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -23,81 +34,173 @@ export function startPetCall(o: Options) {
   let pc: RTCPeerConnection | null = null;
   let dc: RTCDataChannel | null = null;
   let mic: MediaStream | null = null;
+  let stopMic: (() => void) | undefined;
+  let pendingMic: AbortController | undefined;
+  let candidates: RTCIceCandidateInit[] = [];
+  let closed = false;
+  let muted = false;
+  let micNote: string | undefined;
   let relayTimer: ReturnType<typeof setTimeout> | undefined;
   let state: CallState = 'idle';
-  const set = (s: CallState, d?: string) => { state = s; o.onState(s, d); };
+  const isCurrent = (peer: RTCPeerConnection) => pc === peer;
+  const set = (s: CallState, d?: string) => {
+    state = s;
+    o.onState(s, [d, micNote].filter(Boolean).join(' ') || undefined);
+  };
 
   const wsSend = (m: object) => ws.readyState === 1 && ws.send(JSON.stringify(m));
+  const startRelayTimer = () => {
+    clearTimeout(relayTimer);
+    relayTimer = setTimeout(() => {
+      if (state === 'connecting') set('relay', 'Direct connection pending. Relaying expressions only.');
+    }, RELAY_AFTER_MS);
+  };
+
+  const deliver = (value: unknown) => {
+    const message = readCallMessage(value);
+    if (message) o.onMessage(message);
+  };
 
   const bindDc = (ch: RTCDataChannel) => {
     dc = ch;
-    ch.onopen = () => { clearTimeout(relayTimer); set('p2p'); };
-    ch.onmessage = e => o.onMessage(JSON.parse(e.data));
-    ch.onclose = () => { if (state === 'p2p') set('relay', 'P2P closed, using relay'); };
+    ch.onopen = () => { if (dc === ch) { clearTimeout(relayTimer); set('p2p'); } };
+    ch.onmessage = e => { if (dc === ch) deliver(parseObject(e.data, MAX_MESSAGE_BYTES)); };
+    ch.onclose = () => { if (dc === ch && state === 'p2p') set('relay', 'Direct connection closed. Relaying expressions only.'); };
+  };
+
+  const resetPeer = () => {
+    clearTimeout(relayTimer);
+    pendingMic?.abort();
+    pendingMic = undefined;
+    stopMic?.();
+    stopMic = undefined;
+    mic = null;
+    micNote = undefined;
+    candidates = [];
+    dc = null;
+    const peer = pc;
+    pc = null;
+    peer?.close();
+  };
+
+  const close = () => {
+    closed = true;
+    resetPeer();
+    ws.close();
   };
 
   const makePc = async () => {
-    pc = new RTCPeerConnection(ICE);
-    pc.onicecandidate = e => e.candidate && wsSend({ type: 'signal', data: { candidate: e.candidate } });
-    pc.ontrack = e => o.onRemoteAudio(e.streams[0]);
-    pc.ondatachannel = e => bindDc(e.channel);
+    const peer = new RTCPeerConnection(ICE);
+    pc = peer;
+    peer.onicecandidate = e => { if (pc === peer && e.candidate) wsSend({ type: 'signal', data: { candidate: e.candidate } }); };
+    peer.ontrack = e => { if (pc === peer && e.streams[0]) o.onRemoteAudio(e.streams[0]); };
+    peer.ondatachannel = e => { if (pc === peer) bindDc(e.channel); };
     if (o.sendAudio) {
+      const abort = new AbortController();
+      pendingMic = abort;
       try {
-        mic = o.getMic ? await o.getMic() : await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-        mic.getTracks().forEach(t => pc!.addTrack(t, mic!));
-      } catch { /* no mic: expressions-only call still works */ }
+        const input = o.getMic ? await o.getMic(abort.signal) : undefined;
+        if (!input) throw new Error('Microphone unavailable');
+        if (pc !== peer) { input.stop(); return; }
+        mic = input.stream;
+        stopMic = () => input.stop();
+        mic.getAudioTracks().forEach(t => { t.enabled = !muted; peer.addTrack(t, input.stream); });
+      } catch {
+        if (pc !== peer) return;
+        micNote = 'Microphone unavailable. You can still receive audio if the direct connection works.';
+        peer.addTransceiver('audio', { direction: 'recvonly' });
+      }
     } else {
-      pc.addTransceiver('audio', { direction: 'recvonly' });
+      peer.addTransceiver('audio', { direction: 'recvonly' });
     }
-    relayTimer = setTimeout(() => { if (state !== 'p2p') set('relay', 'P2P slow, using relay'); }, RELAY_AFTER_MS);
+    if (micNote && state === 'relay') set('relay', 'Direct connection pending. Relaying expressions only.');
+    return peer;
   };
 
   ws.onopen = () => wsSend({ type: 'join', room: o.room });
-  ws.onerror = () => set('error', 'Signalling server unreachable. Is `npm run signal` running?');
+  ws.onerror = () => {
+    if (closed) return;
+    close();
+    set('error', 'Signalling server unreachable. Is `npm run signal` running?');
+  };
+  ws.onclose = () => {
+    if (closed) return;
+    close();
+    set('error', 'Signalling disconnected. Join again to reconnect.');
+  };
   ws.onmessage = async ev => {
-    const msg = JSON.parse(ev.data);
-    switch (msg.type) {
-      case 'full': set('error', 'Room is full'); break;
-      case 'joined': set(msg.peers === 1 ? 'waiting' : 'connecting'); break;
-      case 'peer-joined': { // we were here first -> we make the offer
-        set('connecting');
-        await makePc();
-        bindDc(pc!.createDataChannel('expr', { ordered: false, maxRetransmits: 0 }));
-        const offer = await pc!.createOffer();
-        await pc!.setLocalDescription(offer);
-        wsSend({ type: 'signal', data: { sdp: pc!.localDescription } });
-        break;
-      }
-      case 'signal': {
-        const { sdp, candidate } = msg.data;
-        if (sdp) {
-          if (!pc) await makePc();
-          await pc!.setRemoteDescription(sdp);
-          if (sdp.type === 'offer') {
-            await pc!.setLocalDescription(await pc!.createAnswer());
-            wsSend({ type: 'signal', data: { sdp: pc!.localDescription } });
-          }
-        } else if (candidate && pc) {
-          try { await pc.addIceCandidate(candidate); } catch { /* ignore late candidates */ }
+    const msg = parseObject(ev.data, MAX_SIGNAL_BYTES);
+    if (!msg || closed) return;
+    const initialPeer = pc;
+    try {
+      switch (msg.type) {
+        case 'full': close(); set('error', 'Room is full'); break;
+        case 'joined':
+          set(msg.peers === 1 ? 'waiting' : 'connecting');
+          if (msg.peers === 2) startRelayTimer();
+          break;
+        case 'peer-joined': { // we were here first -> we make the offer
+          if (pc) break;
+          set('connecting');
+          startRelayTimer();
+          const peer = await makePc();
+          if (!peer || !isCurrent(peer)) break;
+          bindDc(peer.createDataChannel('expr', { ordered: false, maxRetransmits: 0 }));
+          await peer.setLocalDescription(await peer.createOffer());
+          if (isCurrent(peer)) wsSend({ type: 'signal', data: { sdp: peer.localDescription } });
+          break;
         }
-        break;
+        case 'signal': {
+          const { sdp, candidate } = msg.data ?? {};
+          if ((sdp?.type === 'offer' || sdp?.type === 'answer') && typeof sdp.sdp === 'string') {
+            const peer = pc ?? (sdp.type === 'offer' ? await makePc() : undefined);
+            if (!peer || pc !== peer) break;
+            await peer.setRemoteDescription(sdp);
+            if (pc !== peer) break;
+            const queued = candidates;
+            candidates = [];
+            for (const ice of queued) await peer.addIceCandidate(ice).catch(() => {});
+            if (sdp.type === 'offer') {
+              await peer.setLocalDescription(await peer.createAnswer());
+              if (pc === peer) wsSend({ type: 'signal', data: { sdp: peer.localDescription } });
+            }
+          } else if (typeof candidate?.candidate === 'string') {
+            if (pc?.remoteDescription) await pc.addIceCandidate(candidate).catch(() => {});
+            else if (candidates.length < 64) candidates.push(candidate);
+          }
+          break;
+        }
+        case 'relay': deliver(msg.msg); break;
+        case 'peer-left': resetPeer(); set('waiting', 'Other person left'); break;
       }
-      case 'relay': o.onMessage(msg.msg); break;
-      case 'peer-left': set('waiting', 'Other person left'); pc?.close(); pc = null; dc = null; break;
+    } catch (error) {
+      if (closed || (initialPeer && pc !== initialPeer)) return;
+      console.warn('[call] negotiation failed', error);
+      if (pc) set('relay', 'Direct connection unavailable. Relaying expressions only.');
+      else set('relay', 'WebRTC unavailable. Relaying expressions only.');
     }
   };
 
   return {
     send(m: CallMessage) {
-      if (dc?.readyState === 'open') dc.send(JSON.stringify(m));
-      else wsSend({ type: 'relay', msg: m }); // fallback path
+      const checked = readCallMessage(m);
+      if (!checked || closed) return false;
+      if (dc?.readyState === 'open') {
+        if (dc.bufferedAmount >= MAX_MESSAGE_BYTES) return false;
+        dc.send(JSON.stringify(checked));
+        return true;
+      }
+      return ws.bufferedAmount < MAX_SIGNAL_BYTES && wsSend({ type: 'relay', msg: checked });
     },
-    setMuted(muted: boolean) { mic?.getAudioTracks().forEach(t => (t.enabled = !muted)); },
+    setMuted(value: boolean) {
+      muted = value;
+      mic?.getAudioTracks().forEach(t => (t.enabled = !muted));
+    },
     hangUp() {
-      clearTimeout(relayTimer);
+      if (closed) return;
       try { this.send({ type: 'bye' }); } catch { /* ignore */ }
-      mic?.getTracks().forEach(t => t.stop());
-      pc?.close(); ws.close(); set('ended');
+      close();
+      set('ended');
     },
   };
 }

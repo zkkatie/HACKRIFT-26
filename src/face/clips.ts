@@ -3,6 +3,7 @@
 // emotion from the pet?" test (show everyone the exact same clip).
 import type { ExpressionFrame } from '../contracts';
 import { load, save } from '../storage';
+import { readExpressionFrame } from './validateExpressionFrame';
 
 export interface Clip {
   id: string;
@@ -14,8 +15,13 @@ export interface Clip {
 
 const KEY = 'clips';
 export const MAX_CLIP_MS = 20_000;
+export const MAX_CLIP_BYTES = 3 * 1024 * 1024;
+const MAX_CLIP_FRAMES = 8000;
 
-export function loadClips(): Clip[] { return load<Clip[]>(KEY, []); }
+export function loadClips(): Clip[] {
+  const saved = load<unknown>(KEY, []);
+  return Array.isArray(saved) ? saved.slice(0, 12).map(validateClip).filter(clip => clip !== null) : [];
+}
 export function saveClips(clips: Clip[]): void { save(KEY, clips); }
 
 /** Keep only what the pet needs and round numbers, so a 20 s clip stays small. */
@@ -27,6 +33,13 @@ function compact(f: ExpressionFrame, t0: number): ExpressionFrame {
     browUp: r(f.browUp), browDown: r(f.browDown), gazeX: r(f.gazeX), gazeY: r(f.gazeY),
     headYaw: r(f.headYaw), headPitch: r(f.headPitch), headRoll: r(f.headRoll),
     lookingAway: f.lookingAway, ...(f.gesture ? { gesture: f.gesture } : {}),
+    mouthPucker: f.mouthPucker === undefined ? undefined : r(f.mouthPucker),
+    mouthWide: f.mouthWide === undefined ? undefined : r(f.mouthWide),
+    arms: f.arms && {
+      l: f.arms.l && [r(f.arms.l[0]), r(f.arms.l[1])],
+      r: f.arms.r && [r(f.arms.r[0]), r(f.arms.r[1])],
+    },
+    handToFace: f.handToFace,
   };
 }
 
@@ -66,12 +79,32 @@ export function downloadClip(c: Clip): void {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** Parse a clip file someone shared. Returns null if it isn't one of ours. */
+export function validateClip(value: unknown): Clip | null {
+  if (!value || typeof value !== 'object') return null;
+  const c = value as Partial<Clip>;
+  if (!Array.isArray(c.frames) || !c.frames.length || c.frames.length > MAX_CLIP_FRAMES) return null;
+  const frames: ExpressionFrame[] = [];
+  let previousTime = -1;
+  for (const value of c.frames) {
+    const frame = readExpressionFrame(value);
+    if (!frame || frame.t < previousTime || frame.t > MAX_CLIP_MS + 1000) return null;
+    previousTime = frame.t;
+    frames.push(frame);
+  }
+  return {
+    id: typeof c.id === 'string' ? c.id.slice(0, 64) : Math.random().toString(36).slice(2, 10),
+    name: typeof c.name === 'string' && c.name.trim() ? c.name.trim().slice(0, 80) : 'Imported clip',
+    createdAt: typeof c.createdAt === 'string' ? c.createdAt.slice(0, 32) : '',
+    frames,
+  };
+}
+
+/** Parse and validate every frame before a shared file can be replayed. */
 export function parseClip(text: string): Clip | null {
+  if (text.length > MAX_CLIP_BYTES) return null;
   try {
-    const c = JSON.parse(text) as Clip;
-    if (!Array.isArray(c.frames) || typeof c.frames[0]?.smile !== 'number') return null;
-    return { ...c, id: Math.random().toString(36).slice(2, 10), name: c.name || 'Imported clip' };
+    const clip = validateClip(JSON.parse(text));
+    return clip && { ...clip, id: Math.random().toString(36).slice(2, 10) };
   } catch {
     return null;
   }

@@ -3,7 +3,7 @@
 import { WebSocketServer } from 'ws';
 
 const PORT = Number(process.env.SIGNAL_PORT ?? 8787);
-const wss = new WebSocketServer({ port: PORT });
+const wss = new WebSocketServer({ port: PORT, maxPayload: 64 * 1024 });
 const rooms = new Map(); // room -> Set<ws>
 
 wss.on('connection', ws => {
@@ -13,10 +13,13 @@ wss.on('connection', ws => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch { return; }
 
+    if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'join') {
-      room = String(msg.room || 'demo').slice(0, 40);
-      const peers = rooms.get(room) ?? new Set();
+      if (room !== null || typeof msg.room !== 'string') return;
+      const requested = msg.room.trim().slice(0, 40) || 'demo';
+      const peers = rooms.get(requested) ?? new Set();
       if (peers.size >= 2) { ws.send(JSON.stringify({ type: 'full' })); return; }
+      room = requested;
       peers.add(ws); rooms.set(room, peers);
       ws.send(JSON.stringify({ type: 'joined', peers: peers.size }));
       for (const p of peers) if (p !== ws) p.send(JSON.stringify({ type: 'peer-joined' }));
@@ -24,7 +27,9 @@ wss.on('connection', ws => {
     }
     // signal (sdp/ice) and relay (fallback CallMessage) go to the other peer as-is
     if (room && (msg.type === 'signal' || msg.type === 'relay')) {
-      for (const p of rooms.get(room) ?? []) if (p !== ws && p.readyState === 1) p.send(JSON.stringify(msg));
+      for (const p of rooms.get(room) ?? []) {
+        if (p !== ws && p.readyState === 1 && p.bufferedAmount < 64 * 1024) p.send(JSON.stringify(msg));
+      }
     }
   });
 

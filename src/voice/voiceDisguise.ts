@@ -42,7 +42,7 @@ export class MouthFromVoice {
 }
 
 /** raw: switch off all browser voice processing (used by the voice test, where nothing plays while recording). */
-export async function createVoice(preset: VoicePreset, opts: { raw?: boolean } = {}): Promise<VoiceHandle> {
+export async function createVoice(preset: VoicePreset, opts: { raw?: boolean; signal?: AbortSignal } = {}): Promise<VoiceHandle> {
   const mic = await navigator.mediaDevices.getUserMedia(opts.raw ? {
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
     video: false,
@@ -52,47 +52,62 @@ export async function createVoice(preset: VoicePreset, opts: { raw?: boolean } =
     audio: { echoCancellation: true, noiseSuppression: loadNoiseFilter(), autoGainControl: true },
     video: false,
   });
-  const ctx = new AudioContext();
-  const src = ctx.createMediaStreamSource(mic);
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = 1024;
-  src.connect(analyser); // lip-sync reads the raw mic level (more reliable than the shifted one)
-  const samples = new Float32Array(analyser.fftSize);
-  const meter = new MouthFromVoice();
-  const mouth = () => {
-    analyser.getFloatTimeDomainData(samples);
-    let sum = 0;
-    for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
-    return meter.update(Math.sqrt(sum / samples.length));
+  const stopTracks = () => mic.getTracks().forEach(t => t.stop());
+  if (opts.signal?.aborted) { stopTracks(); throw opts.signal.reason; }
+  let ctx: AudioContext;
+  try { ctx = new AudioContext(); }
+  catch (error) { stopTracks(); throw error; }
+  const stop = () => {
+    opts.signal?.removeEventListener('abort', stop);
+    stopTracks();
+    ctx.onstatechange = null;
+    if (ctx.state !== 'closed') ctx.close().catch(() => {});
   };
-
-  let node: AudioWorkletNode | null = null;
+  opts.signal?.addEventListener('abort', stop, { once: true });
   try {
-    await ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}voice/pitch-shifter.js`);
-    node = new AudioWorkletNode(ctx, 'pitch-shifter', { outputChannelCount: [1] });
-  } catch (e) {
-    console.warn('[voice] disguise unavailable, sending plain mic', e);
+    const src = ctx.createMediaStreamSource(mic);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    src.connect(analyser); // lip-sync reads the raw mic level (more reliable than the shifted one)
+    const samples = new Float32Array(analyser.fftSize);
+    const meter = new MouthFromVoice();
+    const mouth = () => {
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+      return meter.update(Math.sqrt(sum / samples.length));
+    };
+
+    let node: AudioWorkletNode | null = null;
+    try {
+      await ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}voice/pitch-shifter.js`);
+      node = new AudioWorkletNode(ctx, 'pitch-shifter', { outputChannelCount: [1] });
+    } catch (e) {
+      console.warn('[voice] disguise unavailable, sending plain mic', e);
+    }
+
+    opts.signal?.throwIfAborted();
+    if (!node) {
+      return { stream: mic, disguised: false, setPreset: () => {}, mouth, stop };
+    }
+    const comp = ctx.createDynamicsCompressor(); // evens out loud/quiet after shifting
+    // Gentle settings: the defaults squash hard and "pump", which sounds like the voice dropping out.
+    comp.threshold.value = -20; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.12;
+    const dest = ctx.createMediaStreamDestination();
+    src.connect(node).connect(comp).connect(dest);
+    const setPreset = (p: VoicePreset) => node!.port.postMessage(VOICE_PRESETS[p]);
+    setPreset(preset);
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    ctx.onstatechange = () => { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); };
+
+    return {
+      stream: dest.stream, disguised: true, setPreset, mouth,
+      stop: () => { dest.stream.getTracks().forEach(t => t.stop()); stop(); },
+    };
+  } catch (error) {
+    stop();
+    throw error;
   }
-
-  const stop = () => { mic.getTracks().forEach(t => t.stop()); ctx.close().catch(() => {}); };
-
-  if (!node) {
-    return { stream: mic, disguised: false, setPreset: () => {}, mouth, stop };
-  }
-  const comp = ctx.createDynamicsCompressor(); // evens out loud/quiet after shifting
-  // Gentle settings: the defaults squash hard and "pump", which sounds like the voice dropping out.
-  comp.threshold.value = -20; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.12;
-  const dest = ctx.createMediaStreamDestination();
-  src.connect(node).connect(comp).connect(dest);
-  const setPreset = (p: VoicePreset) => node!.port.postMessage(VOICE_PRESETS[p]);
-  setPreset(preset);
-  if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
-  ctx.onstatechange = () => { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); };
-
-  return {
-    stream: dest.stream, disguised: true, setPreset, mouth,
-    stop: () => { dest.stream.getTracks().forEach(t => t.stop()); stop(); },
-  };
 }
 
 export interface VoiceTest {
@@ -114,16 +129,20 @@ export async function startVoiceTest(
   preset: VoicePreset,
   onLevel: (level: number, seconds: number) => void,
   onAutoStop: () => void,
+  signal?: AbortSignal,
 ): Promise<VoiceTest> {
-  const v = await createVoice(preset, { raw: true });
+  const v = await createVoice(preset, { raw: true, signal });
   const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
   await wait(400); // let the mic and audio thread settle
-  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(m => MediaRecorder.isTypeSupported(m));
-  const rec = new MediaRecorder(v.stream, mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : undefined);
+  let rec: MediaRecorder;
   const chunks: Blob[] = [];
-  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-  const stopped = new Promise<void>(r => (rec.onstop = () => r()));
-  rec.start(250);
+  try {
+    signal?.throwIfAborted();
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(m => MediaRecorder.isTypeSupported(m));
+    rec = new MediaRecorder(v.stream, mime ? { mimeType: mime, audioBitsPerSecond: 96000 } : undefined);
+    rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    rec.start(250);
+  } catch (error) { v.stop(); throw error; }
   const t0 = performance.now();
   const meter = setInterval(() => {
     const secs = (performance.now() - t0) / 1000;
@@ -131,25 +150,43 @@ export async function startVoiceTest(
     if (secs >= MAX_TEST_SECONDS) onAutoStop();
   }, 80);
   let done = false;
-  const end = () => { if (done) return false; done = true; clearInterval(meter); return true; };
+  let cancelled = false;
+  let cancelPlayback: (() => void) | undefined;
+  const cancel = () => {
+    cancelled = true;
+    clearInterval(meter);
+    if (rec.state !== 'inactive') rec.stop();
+    v.stop();
+    cancelPlayback?.();
+  };
 
   return {
-    cancel() { if (end()) { try { rec.stop(); } catch { /* already stopped */ } v.stop(); } },
+    cancel,
     async finish() {
-      if (!end()) return;
-      await wait(250); // keep the tail of the last word
-      rec.stop();
-      await stopped;
-      v.stop();
+      if (done || cancelled) return;
+      done = true;
+      clearInterval(meter);
+      try {
+        await wait(250); // keep the tail of the last word
+        if (rec.state !== 'inactive') {
+          await new Promise<void>((resolve, reject) => {
+            rec.onstop = () => resolve();
+            rec.onerror = () => reject(new Error('recording failed'));
+            rec.stop();
+          });
+        }
+      } finally { v.stop(); }
+      if (cancelled) return;
       const url = URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
       try {
         const audio = new Audio(url);
         await new Promise<void>((resolve, reject) => {
+          cancelPlayback = () => { audio.pause(); resolve(); };
           audio.onended = () => resolve();
           audio.onerror = () => reject(new Error('playback failed'));
           audio.play().catch(reject);
         });
-      } finally { URL.revokeObjectURL(url); }
+      } finally { cancelPlayback = undefined; URL.revokeObjectURL(url); }
     },
   };
 }

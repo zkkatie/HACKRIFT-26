@@ -1,13 +1,27 @@
 // Picks the 2D pet (P2's Pet.tsx), the 3D duck, or your custom character. Same props either way.
 // The choice is saved on-device and shared across every screen (home, check-in, call).
-import { lazy, Suspense, useSyncExternalStore } from 'react';
+import { Component, lazy, Suspense, useSyncExternalStore, type ReactNode } from 'react';
 import type { ExpressionFrame, Gesture } from '../contracts';
+import { useExpressionFrame, type ExpressionSource } from '../face/expressionStore';
 import { Pet } from '../pet/Pet';
 import { load, save } from '../storage';
 import { exaggerate } from './exaggerate';
 import { loadAvatar, saveAvatar, type AvatarConfig, type PetLook } from './avatarConfig';
 
 const Pet3D = lazy(() => import('./Pet3D')); // three.js only downloads if 3D is used
+
+class Pet3DBoundary extends Component<{ fallback: ReactNode; children: ReactNode }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <>{this.props.fallback}<small className="muted">3D unavailable. Showing the 2D pet.</small></>;
+  }
+}
 
 export type PetStyle = '2d' | 'duck' | 'me';
 const KEY = 'pet-style';
@@ -66,7 +80,9 @@ export function PetView({ look, frame, ...rest }: Props) {
   const g = props.frame.gesture;
   const pet = shown === null
     ? <Pet {...props} />
-    : <Suspense fallback={<Pet {...props} />}><Pet3D {...props} look={shown} /></Suspense>;
+    : <Pet3DBoundary fallback={<Pet {...props} />}>
+        <Suspense fallback={<Pet {...props} />}><Pet3D {...props} look={shown} /></Suspense>
+      </Pet3DBoundary>;
   return (
     <div className="pet-wrap">
       {pet}
@@ -74,6 +90,11 @@ export function PetView({ look, frame, ...rest }: Props) {
       {g && <span key={g} className="gesture-bubble" aria-label={g}>{GESTURE_EMOJI[g]}</span>}
     </div>
   );
+}
+
+export function TrackedPet({ source, ...props }: Omit<Props, 'frame'> & { source: ExpressionSource }) {
+  const frame = useExpressionFrame(source);
+  return <PetView {...props} frame={frame} />;
 }
 
 export function PetStyleToggle() {

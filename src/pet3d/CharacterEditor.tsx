@@ -1,11 +1,11 @@
 // Character creator: start from a preset, then change skin, hair, beard, glasses and shirt.
 // The preview moves with your face, so you can see it react while you edit.
 import { useState } from 'react';
-import type { ExpressionFrame } from '../contracts';
+import type { ExpressionSource } from '../face/expressionStore';
 import {
   EYE_COLORS, FACIAL_HAIR, GLASSES, HAIR_COLORS, HAIR_STYLES, PRESETS, SHIRT_COLORS, SKIN_TONES, type AvatarConfig,
 } from './avatarConfig';
-import { PetView, useAvatar, usePetStyle } from './PetView';
+import { TrackedPet, useAvatar, usePetStyle } from './PetView';
 
 function Swatches({ colors, value, onPick, label }: { colors: string[]; value: string; onPick: (c: string) => void; label: string }) {
   return (
@@ -33,7 +33,7 @@ function Choice<T extends string>({ opts, value, onPick, label }: { opts: { id: 
   );
 }
 
-export function CharacterEditor({ frame, onDone }: { frame: ExpressionFrame; onDone?: () => void }) {
+export function CharacterEditor({ source, onDone }: { source: ExpressionSource; onDone?: () => void }) {
   const [saved, saveAvatar] = useAvatar();
   const [, setStyle] = usePetStyle();
   const [a, setA] = useState<AvatarConfig>(saved);
@@ -47,7 +47,7 @@ export function CharacterEditor({ frame, onDone }: { frame: ExpressionFrame; onD
         anonymous; a character that looks like you is better for friends and demos.
       </p>
       <div className="ce-layout">
-        <div className="ce-preview"><PetView frame={frame} size={260} look={{ kind: 'avatar', avatar: a }} /></div>
+        <div className="ce-preview"><TrackedPet source={source} size={260} look={{ kind: 'avatar', avatar: a }} /></div>
         <div className="ce-controls">
           <div className="ce-row">
             <span className="ce-label">Start from</span>

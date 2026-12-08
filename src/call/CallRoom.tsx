@@ -1,29 +1,44 @@
 // P4: join a call as your pet (client) or as the listener (counsellor / friend view).
 import { useEffect, useRef, useState } from 'react';
-import type { ExpressionFrame } from '../contracts';
 import { NEUTRAL_FRAME } from '../contracts';
-import { PetView as Pet, useMyLook } from '../pet3d/PetView'; // 2D, duck or custom character
-import { sanitizeLook, type PetLook } from '../pet3d/avatarConfig';
+import { PetView as Pet, TrackedPet, useMyLook } from '../pet3d/PetView';
+import type { PetLook } from '../pet3d/avatarConfig';
 import { startPetCall, type CallState } from './petCall';
-import { CuePanel } from '../face/CuePanel';
+import { TrackedCues } from '../face/CuePanel';
+import { createExpressionStore, useExpressionFrame, type ExpressionSource } from '../face/expressionStore';
+import type { StreamStatus } from '../face/useExpressionStream';
 import {
   createVoice, loadNoiseFilter, loadVoicePreset, saveNoiseFilter, saveVoicePreset, startVoiceTest, MAX_TEST_SECONDS, VOICE_PRESETS, type VoiceHandle, type VoicePreset,
 } from '../voice/voiceDisguise';
 
 interface Props {
-  myFrame: ExpressionFrame;
-  subscribe: (l: (f: ExpressionFrame) => void) => () => void;
+  source: ExpressionSource;
+  cameraStatus: StreamStatus;
 }
 
 const SEND_EVERY_MS = 33; // ~30 fps
 const inCallNow = (s: CallState) => s === 'p2p' || s === 'relay';
+const cameraLabels: Record<StreamStatus, string> = {
+  idle: 'Off', loading: 'Starting', live: 'On', mock: 'Mock face', replay: 'Recorded clip', error: 'Unavailable',
+};
 
-export function CallRoom({ myFrame, subscribe }: Props) {
+function OwnPet({ source, shared, connected }: { source: ExpressionSource; shared: ExpressionSource; connected: boolean }) {
+  const sent = useExpressionFrame(shared, connected);
+  const preview = useExpressionFrame(source, !sent.t);
+  return <div><Pet frame={sent.t ? sent : preview} size={160} />
+    <p className="muted small">{sent.t ? 'You (what they see)' : 'Your preview'}</p></div>;
+}
+
+export function CallRoom({ source, cameraStatus }: Props) {
   const [room, setRoom] = useState('demo');
   const [role, setRole] = useState<'pet' | 'listener'>('pet');
   const [state, setState] = useState<CallState>('idle');
   const [detail, setDetail] = useState<string>();
-  const [remote, setRemote] = useState<ExpressionFrame>(NEUTRAL_FRAME);
+  const [remote] = useState(createExpressionStore);
+  const [shared] = useState(createExpressionStore);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [callMic, setCallMic] = useState('Waiting for audio setup');
+  const lastRemoteTime = useRef(-1);
   // What the other side's pet looks like (they send it when the call connects). Default: purple duck.
   const [remoteLook, setRemoteLook] = useState<PetLook | null | undefined>(undefined);
   const myLook = useMyLook();
@@ -37,22 +52,56 @@ export function CallRoom({ myFrame, subscribe }: Props) {
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const voice = useRef<VoiceHandle | null>(null);
 
-  const choosePreset = (p: VoicePreset) => { setPreset(p); saveVoicePreset(p); voice.current?.setPreset(p); };
+  const choosePreset = (p: VoicePreset) => {
+    if (p !== 'off' && voice.current?.disguised === false) {
+      setVoiceNote('Voice disguise unavailable in this browser.');
+      return;
+    }
+    setPreset(p); saveVoicePreset(p); voice.current?.setPreset(p);
+  };
 
   const join = () => {
+    if (call.current) return;
+    testRef.current?.cancel();
+    testRef.current = null;
+    setTesting(''); setLevel(0); setVoiceNote(null); setMuted(false);
+    setState('connecting');
     call.current = startPetCall({
       room, sendAudio: true,
-      getMic: async () => {
-        const v = await createVoice(preset);
-        voice.current = v;
-        if (!v.disguised && preset !== 'off') setVoiceNote('Voice disguise not supported in this browser, sending your real voice.');
-        return v.stream;
+      getMic: async signal => {
+        try {
+          const v = await createVoice(preset, { signal });
+          if (signal.aborted) { v.stop(); throw signal.reason; }
+          if (!v.disguised && preset !== 'off') {
+            v.stop();
+            setVoiceNote('Voice disguise unavailable. Rejoin with “My real voice” to send audio.');
+            throw new Error('Voice disguise unavailable');
+          }
+          voice.current = v;
+          setCallMic('Ready');
+          return { stream: v.stream, stop: () => { v.stop(); if (voice.current === v) voice.current = null; } };
+        } catch (error) {
+          if (!signal.aborted) setCallMic('Unavailable');
+          throw error;
+        }
       },
-      onState: (s, d) => { setState(s); setDetail(d); },
+      onState: (s, d) => {
+        setState(s); setDetail(d);
+        if (s === 'waiting' || s === 'ended' || s === 'error') {
+          lastRemoteTime.current = -1;
+          remote.publish(NEUTRAL_FRAME); setRemoteLook(undefined); shared.publish(NEUTRAL_FRAME);
+          setCallMic('Waiting for audio setup'); setAudioPlaying(false);
+          if (audio.current) audio.current.srcObject = null;
+        }
+        if (s === 'ended' || s === 'error') call.current = null;
+      },
       onMessage: m => {
-        if (m.type === 'frame') setRemote(m.frame);
-        if (m.type === 'look') setRemoteLook(sanitizeLook(m.look) ?? undefined);
-        if (m.type === 'bye') { setRemote(NEUTRAL_FRAME); setRemoteLook(undefined); }
+        if (m.type === 'frame' && m.frame.t > lastRemoteTime.current) {
+          lastRemoteTime.current = m.frame.t;
+          remote.publish(m.frame);
+        }
+        if (m.type === 'look') setRemoteLook(m.look);
+        if (m.type === 'bye') { remote.publish(NEUTRAL_FRAME); setRemoteLook(undefined); }
       },
       onRemoteAudio: s => { if (audio.current) audio.current.srcObject = s; },
     });
@@ -63,60 +112,88 @@ export function CallRoom({ myFrame, subscribe }: Props) {
   useEffect(() => {
     if (role !== 'pet' || !['p2p', 'relay'].includes(state)) return;
     let last = 0;
-    return subscribe(f => {
+    return source.subscribe(f => {
       if (f.t - last < SEND_EVERY_MS) return;
       last = f.t;
       const talk = muted ? 0 : voice.current?.mouth() ?? 0;
-      call.current?.send({ type: 'frame', frame: { ...f, mouthOpen: Math.max(f.mouthOpen, talk) } });
+      const frame = { ...f, mouthOpen: Math.max(f.mouthOpen, talk) };
+      if (call.current?.send({ type: 'frame', frame })) shared.publish(frame);
     });
-  }, [role, state, subscribe, muted]);
+  }, [role, state, source, shared, muted]);
 
   // Tell the other side what my pet looks like (on connect, and again if I change it mid-call).
   useEffect(() => {
     if (role !== 'pet' || !['p2p', 'relay'].includes(state)) return;
-    const send = () => call.current?.send({ type: 'look', look: myLook ?? { kind: 'duck' } });
+    const send = () => call.current?.send({ type: 'look', look: myLook });
     send();
     const id = setInterval(send, 3000); // cheap resend in case the first one was dropped
     return () => clearInterval(id);
   }, [role, state, JSON.stringify(myLook)]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const stopVoice = () => { voice.current?.stop(); voice.current = null; };
-  useEffect(() => { if (state === 'ended' || state === 'error') stopVoice(); }, [state]);
-  useEffect(() => () => { call.current?.hangUp(); stopVoice(); }, []);
+  useEffect(() => () => { call.current?.hangUp(); }, []);
 
   // Voice test: tap to record, tap again to hear it back.
   const testRef = useRef<import('../voice/voiceDisguise').VoiceTest | null>(null);
+  const testRequest = useRef<AbortController | null>(null);
   const [level, setLevel] = useState(0);
+  const peak = useRef(0);
+  const [micCheck, setMicCheck] = useState('Untested');
   const finishTest = async () => {
     const t = testRef.current;
     if (!t) return;
-    testRef.current = null;
     setTesting('Playing it back...');
-    try { await t.finish(); } catch { setVoiceNote('Could not play the recording back.'); }
-    setTesting(''); setLevel(0);
+    let result = peak.current > 0.03 ? 'Sound detected' : 'No sound detected';
+    try { await t.finish(); } catch {
+      setVoiceNote('Could not play the recording back.');
+      result = 'Playback unavailable';
+    }
+    if (testRef.current !== t) return;
+    testRef.current = null;
+    setTesting(''); setLevel(0); setMicCheck(result);
   };
   const runTest = async () => {
     if (testRef.current) { finishTest(); return; }
     setVoiceNote('');
     setTesting('Getting the mic ready...');
+    setMicCheck('Checking');
+    peak.current = 0;
+    const request = new AbortController();
+    testRequest.current = request;
     try {
-      testRef.current = await startVoiceTest(preset, (lv, secs) => {
+      const test = await startVoiceTest(preset, (lv, secs) => {
+        peak.current = Math.max(peak.current, lv);
         setLevel(lv);
         setTesting(`Recording ${Math.floor(secs)}s, tap to hear it`);
-      }, () => { finishTest(); });
-    } catch { setVoiceNote('Could not use the microphone.'); setTesting(''); }
+      }, () => { finishTest(); }, request.signal);
+      if (request.signal.aborted) test.cancel();
+      else testRef.current = test;
+    } catch {
+      if (!request.signal.aborted) { setVoiceNote('Could not use the microphone.'); setTesting(''); setMicCheck('Unavailable'); }
+    }
   };
-  useEffect(() => () => testRef.current?.cancel(), []);
-
-  // Show my own pet talking too.
-  const myTalk = inCallNow(state) && !muted ? voice.current?.mouth() ?? 0 : 0;
-  const shownMine = myTalk > myFrame.mouthOpen ? { ...myFrame, mouthOpen: myTalk } : myFrame;
+  useEffect(() => () => { testRequest.current?.abort(); testRef.current?.cancel(); }, []);
 
   const inCall = !['idle', 'ended', 'error'].includes(state);
+  const connected = inCallNow(state);
+  const audioPath = audioPlaying
+    ? (state === 'relay' ? 'Direct audio · expressions relayed' : 'Direct audio playing')
+    : state === 'relay' ? 'Expression-only relay'
+    : state === 'p2p' ? 'Direct connection · waiting for audio'
+    : state === 'waiting' ? 'Waiting for someone to join'
+    : state === 'connecting' ? 'Checking connection'
+    : state === 'error' ? 'Connection unavailable' : 'Join to check';
 
   return (
     <div className="card">
       <h2>Call as your pet</h2>
+      <section className="call-readiness" aria-label="Call readiness">
+        <h3>Call readiness</h3>
+        <dl>
+          <div><dt>Camera</dt><dd>{cameraLabels[cameraStatus]}</dd></div>
+          <div><dt>Microphone</dt><dd>{inCall ? (muted ? 'Muted' : callMic) : micCheck}</dd></div>
+          <div><dt>Room audio</dt><dd role="status">{audioPath}</dd></div>
+        </dl>
+      </section>
       {!inCall ? (
         <div className="row">
           <input value={room} onChange={e => setRoom(e.target.value)} placeholder="room code" />
@@ -124,7 +201,7 @@ export function CallRoom({ myFrame, subscribe }: Props) {
             <option value="pet">Join as my pet</option>
             <option value="listener">Join as listener (counsellor / friend)</option>
           </select>
-          <button className="primary" onClick={join}>Join</button>
+          <button className="primary" onClick={join} disabled={!!testing}>Join</button>
         </div>
       ) : (
         <div className="row">
@@ -144,7 +221,10 @@ export function CallRoom({ myFrame, subscribe }: Props) {
           </button>
         )}
         {testRef.current && (
-          <span className="voice-level" title={`Max ${MAX_TEST_SECONDS} s`}><span style={{ width: `${Math.round(level * 100)}%` }} /></span>
+          <span className="voice-level" title={`Max ${MAX_TEST_SECONDS} s`} role="meter" aria-label="Microphone level"
+            aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}>
+            <span style={{ width: `${Math.round(level * 100)}%` }} />
+          </span>
         )}
         <label className="muted small" title="Turn off if your voice cuts out mid-sentence">
           <input type="checkbox" checked={noiseFilter} disabled={inCall}
@@ -155,16 +235,17 @@ export function CallRoom({ myFrame, subscribe }: Props) {
       {voiceNote && <p className="muted small">{voiceNote}</p>}
       {state === 'error' && <p className="error">{detail}</p>}
       <div className="call-stage">
-        {role === 'pet' && <div><Pet frame={shownMine} size={160} /><p className="muted small">You (what they see)</p></div>}
+        {role === 'pet' && <OwnPet source={source} shared={shared} connected={connected} />}
         <div>
-          <Pet frame={remote} size={260} color="#c8b6ff" look={remoteLook ?? { kind: 'duck' }} />
+          <TrackedPet source={remote} size={260} color="#c8b6ff" look={remoteLook === undefined ? { kind: 'duck' } : remoteLook} />
           <p className="muted small">{role === 'pet' ? 'Other side' : remoteLook?.kind === 'avatar' ? remoteLook.avatar.name : 'Their pet'}</p>
         </div>
       </div>
       {/* Cues: the listener sees the other person's cues; the pet side sees exactly what is shared about them. */}
-      {inCall && role !== 'pet' && <CuePanel frame={remote} title="Their cues" resetKey={state} />}
-      {inCall && role === 'pet' && <CuePanel frame={myFrame} title="What they can see about you" resetKey={state} />}
-      <audio ref={audio} autoPlay />
+      {connected && role !== 'pet' && <TrackedCues source={remote} title="Their cues" />}
+      {connected && role === 'pet' && <TrackedCues source={shared} title="What they can see about you" />}
+      <audio ref={audio} autoPlay onPlaying={() => setAudioPlaying(true)} onPause={() => setAudioPlaying(false)}
+        onWaiting={() => setAudioPlaying(false)} onEmptied={() => setAudioPlaying(false)} />
     </div>
   );
 }

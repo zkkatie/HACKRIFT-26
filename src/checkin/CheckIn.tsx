@@ -12,6 +12,17 @@ interface Props {
   onCrisis: () => void;
 }
 
+function Scale({ value, set, label }: { value: number; set: (n: number) => void; label: string }) {
+  return (
+    <div className="scale" role="group" aria-label={label}>
+      <span>{label}</span>
+      {[1, 2, 3, 4, 5].map(n => (
+        <button key={n} className={value === n ? 'on' : ''} aria-pressed={value === n} onClick={() => set(n)}>{n}</button>
+      ))}
+    </div>
+  );
+}
+
 export function CheckIn({ subscribe, onDone, onCrisis }: Props) {
   const [mood, setMood] = useState(0);
   const [energy, setEnergy] = useState(0);
@@ -21,6 +32,7 @@ export function CheckIn({ subscribe, onDone, onCrisis }: Props) {
   const signals = useRef(new FaceSignalAccumulator());
 
   useEffect(() => subscribe(f => {
+    if (!f.t) return;
     stats.current.n++;
     stats.current.smile += f.faceFound ? f.smile : 0;
     stats.current.away += f.lookingAway ? 1 : 0;
@@ -37,23 +49,17 @@ export function CheckIn({ subscribe, onDone, onCrisis }: Props) {
     // Safety first: free text is checked before it is stored or sent anywhere.
     if (note && checkText(note).level === 'crisis') onCrisis();
     const { n, smile, away } = stats.current;
+    const today = new Date();
+    const date = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
+      .map(part => String(part).padStart(2, '0')).join('-');
     onDone({
-      date: new Date().toISOString().slice(0, 10),
+      date,
       mood, energy, note: note || undefined,
       smileAvg: n ? smile / n : 0,
       lookAwayRatio: n ? away / n : 0,
       ...(signals.current.result() ?? {}), // only if the face was visible long enough
     });
   };
-
-  const Scale = ({ value, set, label }: { value: number; set: (n: number) => void; label: string }) => (
-    <div className="scale">
-      <span>{label}</span>
-      {[1, 2, 3, 4, 5].map(n => (
-        <button key={n} className={value === n ? 'on' : ''} onClick={() => set(n)}>{n}</button>
-      ))}
-    </div>
-  );
 
   return (
     <div className="card">

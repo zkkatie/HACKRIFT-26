@@ -18,6 +18,8 @@ npm test             # unit tests (baseline + crisis filter)
 - **Call across two laptops on the same wifi:** `HTTPS=1 npm run dev`, open `https://<your-ip>:5173` on the 2nd laptop
   and accept the self-signed cert (browsers only allow the webcam on https or localhost).
 - **No webcam / camera denied:** the app falls back to a mock face stream automatically. "Use mock face" forces it.
+- **Offline demo:** on Pet, select "Play offline demo" to replay bundled sample expressions and cue counts without a camera or mic. The 3D pet shows the arm movements.
+- **Call readiness:** on Call, use "Test my voice" to check the mic meter and hear a local recording. Join the room to see whether direct audio is playing or expressions are being relayed.
 - **Face debug panel:** add `?debug` to the URL or press `d`. Live values, fps, look-away state, recalibrate.
 - **3D pet:** the "Pet: 3D / 2D" button switches between the 3D duck (`src/pet3d/`) and the 2D pet (`src/pet/`). Same props, so either works on every screen.
 - **Offline-safe:** the face model is in `public/mediapipe`, and `npm install` copies the wasm there. No CDN needed at the venue.
@@ -52,7 +54,7 @@ docs/
 
 ## Contracts (agreed hour 1, change only with the whole team)
 
-- **P1 → P2, P4:** `ExpressionFrame` via `face.frame` (React state) or `face.subscribe(fn)` (no re-render).
+- **P1 → P2, P4:** `ExpressionFrame` via `useExpressionFrame(face.frames)` in the components that render the frame, or `face.subscribe(fn)` for non-visual consumers.
 - **P3 → UI:** `computeTrend(entries): TrendResult` with `status`, `z`, and `reasons[]` shown to the user.
 - **P5 → everything:** any LLM call goes through `guardedLLM(text, llm)`. A crisis never reaches the model.
 

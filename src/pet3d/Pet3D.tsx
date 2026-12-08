@@ -85,6 +85,7 @@ export default function Pet3D({ frame, size = 280, color, showPresence = true, l
         }
       });
       renderer.dispose();
+      renderer.forceContextLoss();
       renderer.domElement.remove();
       rendererRef.current = null;
     };
@@ -93,7 +94,8 @@ export default function Pet3D({ frame, size = 280, color, showPresence = true, l
 
   useEffect(() => { rendererRef.current?.setSize(size, size); }, [size]);
 
-  if (failed) return <Pet frame={frame} size={size} showPresence={showPresence} />;
+  if (failed) return <><Pet frame={frame} size={size} color={color} showPresence={showPresence} />
+    <small className="muted">3D unavailable. Showing the 2D pet.</small></>;
   return (
     <div ref={mountRef} role="img" aria-label={look?.kind === 'avatar' ? `${look.avatar.name}'s character` : 'Your pet'}
       style={{ width: size, height: size, opacity: away ? 0.6 : 1, transition: 'opacity .3s' }} />

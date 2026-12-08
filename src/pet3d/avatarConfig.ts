@@ -60,7 +60,7 @@ export type PetLook = { kind: 'duck' } | { kind: 'avatar'; avatar: AvatarConfig 
 export function sanitizeLook(x: unknown): PetLook | null {
   const l = x as PetLook;
   if (l?.kind === 'duck') return { kind: 'duck' };
-  if (l?.kind !== 'avatar' || typeof l.avatar !== 'object') return null;
+  if (l?.kind !== 'avatar' || !l.avatar || typeof l.avatar !== 'object' || Array.isArray(l.avatar)) return null;
   const a = l.avatar, hex = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
   const pick = <T extends string>(v: unknown, opts: { id: T }[], d: T) => (opts.some(o => o.id === v) ? (v as T) : d);
   const base = PRESETS[0];

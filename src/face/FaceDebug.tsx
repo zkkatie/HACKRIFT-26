@@ -3,8 +3,9 @@
 import { CuePanel } from './CuePanel';
 import { useEffect, useRef, useState } from 'react';
 import type { ExpressionStream } from './useExpressionStream';
+import { useExpressionFrame } from './expressionStore';
 import { gazeTrust, lookDirection, NO_CALIBRATION } from './blendshapes';
-import { clipDuration, downloadClip, parseClip } from './clips';
+import { clipDuration, downloadClip, MAX_CLIP_BYTES, parseClip } from './clips';
 import type { FaceTuning } from './tuning';
 import { DirectionCheck } from './DirectionCheck';
 
@@ -56,7 +57,8 @@ function Clips({ face }: { face: ExpressionStream }) {
   const [name, setName] = useState('Happy');
   const onFile = async (file: File | undefined) => {
     if (!file) return;
-    const clip = parseClip(await file.text());
+    if (file.size > MAX_CLIP_BYTES) { setMsg('That clip is too large (3 MB max)'); return; }
+    const clip = await file.text().then(parseClip).catch(() => null);
     if (clip) { face.addClip(clip); setMsg(`Loaded "${clip.name}"`); } else setMsg('That file is not a Mirrorpet clip');
   };
   return (
@@ -105,6 +107,7 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
   const [checking, setChecking] = useState(false);
   const [showCam, setShowCam] = useState(false);
   const count = useRef(0);
+  const f = useExpressionFrame(face.frames, open);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -124,7 +127,7 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
   }, [open, face.subscribe]);
 
   if (!open) return checking ? <DirectionCheck face={face} onClose={() => setChecking(false)} /> : null;
-  const f = face.frame, t = face.tuning;
+  const t = face.tuning;
   const look = lookDirection(f, t);
   const copy = async () => {
     try { await navigator.clipboard.writeText(JSON.stringify(t, null, 2)); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ }
@@ -175,7 +178,7 @@ export function FaceDebug({ face }: { face: ExpressionStream }) {
         <button onClick={() => setShowTuning(s => !s)}>{showTuning ? 'Hide tuning' : 'Tuning'}</button>
       </div>
 
-      <CuePanel frame={face.frame} />
+      <CuePanel frame={f} />
       <Clips face={face} />
 
       {showTuning && (

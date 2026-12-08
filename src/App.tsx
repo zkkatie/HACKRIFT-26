@@ -3,10 +3,12 @@ import { useMemo, useState } from 'react';
 import type { CheckInEntry } from './contracts';
 import { useExpressionStream } from './face/useExpressionStream'; // P1
 import { FaceDebug } from './face/FaceDebug';                      // P1 (?debug or press d)
+import { TrackedCues } from './face/CuePanel';
+import { demoClip } from './face/demoClip';
 import { LIGHTING_HINT } from './face/lighting';                   // P1
 import { CharacterEditor } from './pet3d/CharacterEditor';
 import { SmileSoundToggle, useSmileChime } from './pet3d/smileChime';          // P1 add-on: custom characters
-import { PetView as Pet, PetStyleToggle } from './pet3d/PetView';  // P2 2D pet or 3D duck
+import { TrackedPet, PetStyleToggle } from './pet3d/PetView';
 import { CheckIn } from './checkin/CheckIn';                        // P3
 import { Timeline, TrendCard } from './checkin/Timeline';           // P3
 import { computeTrend } from './checkin/baseline';                  // P3
@@ -20,12 +22,18 @@ type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'privacy' | '
 
 export function App() {
   const face = useExpressionStream();
-  useSmileChime(face.frame); // P1: soft chime when you start smiling
+  useSmileChime(face.frames);
   const [consented, setConsented] = useState(() => load('consent', false));
   const [screen, setScreen] = useState<Screen>('home');
   const [crisis, setCrisis] = useState(false);
   const [entries, setEntries] = useState<CheckInEntry[]>(() => load('entries', []));
   const trend = useMemo(() => computeTrend(entries), [entries]);
+  const offlineDemo = demoClip;
+  const showingDemo = offlineDemo !== null && face.playing === offlineDemo.id;
+  const navigate = (next: Screen) => {
+    if (showingDemo && next !== 'home') face.stop();
+    setScreen(next);
+  };
 
   const setAndSave = (e: CheckInEntry[]) => { setEntries(e); save('entries', e); };
 
@@ -37,7 +45,7 @@ export function App() {
     <main>
       <header>
         <h1>Mirrorpet</h1>
-        <nav>{nav.map(([id, label]) => <button key={id} className={screen === id ? 'on' : ''} onClick={() => setScreen(id)}>{label}</button>)}</nav>
+        <nav>{nav.map(([id, label]) => <button key={id} className={screen === id ? 'on' : ''} onClick={() => navigate(id)}>{label}</button>)}</nav>
       </header>
 
       {/* Hidden video element feeds the tracker. Never displayed, never sent. */}
@@ -47,8 +55,8 @@ export function App() {
         <span className={`pill ${face.status}`}>camera: {face.status}</span>
         {face.status === 'idle' && <button onClick={face.start}>Start camera</button>}
         {face.status === 'idle' && <button onClick={face.startMock}>Use mock face</button>}
-        {(face.status === 'live' || face.status === 'mock' || face.status === 'replay') && <button onClick={face.stop}>Stop</button>}
-        {face.status === 'replay' && <span className="muted small">Playing a recorded clip</span>}
+        {(face.status === 'loading' || face.status === 'live' || face.status === 'mock' || face.status === 'replay') && <button onClick={face.stop}>Stop</button>}
+        {face.status === 'replay' && <span className="muted small" role="status">{showingDemo ? 'Recorded demo · sample expressions' : 'Playing a recorded clip'}</span>}
         {face.recording && <span className="rec-dot">REC</span>}
         {LIGHTING_HINT[face.lighting] && <span className="light-hint">{LIGHTING_HINT[face.lighting]}</span>}
         {face.error && <span className="muted small">({face.error}, using mock)</span>}
@@ -60,16 +68,18 @@ export function App() {
 
       {screen === 'home' && (
         <div className="home">
-          <Pet frame={face.frame} />
+          <TrackedPet source={face.frames} />
+          {offlineDemo && !showingDemo && <button onClick={() => face.playClip(offlineDemo)} disabled={face.recording}>Play offline demo</button>}
+          {showingDemo && <TrackedCues source={face.frames} title="Demo cues" />}
           <TrendCard trend={trend} />
           {trend.status === 'lower' || trend.status === 'much-lower'
-            ? <button className="primary" onClick={() => setScreen('reach')}>Maybe talk to someone?</button>
-            : <button className="primary" onClick={() => setScreen('checkin')}>Do today's check-in</button>}
+            ? <button className="primary" onClick={() => navigate('reach')}>Maybe talk to someone?</button>
+            : <button className="primary" onClick={() => navigate('checkin')}>Do today's check-in</button>}
         </div>
       )}
       {screen === 'checkin' && (
         <div className="home">
-          <Pet frame={face.frame} size={180} />
+          <TrackedPet source={face.frames} size={180} />
           <CheckIn
             subscribe={face.subscribe}
             onCrisis={() => { setCrisis(true); setScreen('reach'); }}
@@ -84,10 +94,10 @@ export function App() {
           <button onClick={() => setAndSave(mockHistory())}>Load demo 2-week history</button>
         </>
       )}
-      {screen === 'call' && <CallRoom myFrame={face.frame} subscribe={face.subscribe} />}
+      {screen === 'call' && <CallRoom source={face.frames} cameraStatus={face.status} />}
       {screen === 'reach' && <ReachOut crisis={crisis} onCallAsPet={() => setScreen('call')} />}
-      {screen === 'character' && <CharacterEditor frame={face.frame} onDone={() => setScreen('home')} />}
-      {screen === 'privacy' && <PrivacySettings onDeleted={() => { setEntries([]); setConsented(false); }} />}
+      {screen === 'character' && <CharacterEditor source={face.frames} onDone={() => setScreen('home')} />}
+      {screen === 'privacy' && <PrivacySettings onDeleted={() => { face.stop(); setEntries([]); setScreen('home'); setConsented(false); }} />}
     </main>
   );
 }

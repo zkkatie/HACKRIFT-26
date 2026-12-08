@@ -1,7 +1,7 @@
 // A short, soft "ding-ding" when you start smiling. Made with the Web Audio API (no sound files).
 // Only plays on your own device, never sent over a call. Can be muted.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import type { ExpressionFrame } from '../contracts';
+import type { ExpressionSource } from '../face/expressionStore';
 import { load, save } from '../storage';
 import { exaggerate, SmileTrigger } from './exaggerate';
 
@@ -38,13 +38,13 @@ export function useSmileSound(): [boolean, (on: boolean) => void] {
 }
 
 /** Plays the chime at the start of each smile (live camera only). */
-export function useSmileChime(frame: ExpressionFrame) {
+export function useSmileChime(source: ExpressionSource) {
   const [on] = useSmileSound();
   const trig = useRef(new SmileTrigger());
-  useEffect(() => {
+  useEffect(() => source.subscribe(frame => {
     if (!frame.faceFound || frame.lookingAway) return;
     if (trig.current.update(exaggerate(frame).smile, performance.now()) && on) playChime();
-  }, [frame, on]);
+  }), [source, on]);
 }
 
 export function SmileSoundToggle() {

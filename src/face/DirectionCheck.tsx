@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ExpressionFrame } from '../contracts';
 import type { ExpressionStream } from './useExpressionStream';
+import { useExpressionFrame } from './expressionStore';
 import type { FaceTuning } from './tuning';
 
 interface Step {
@@ -52,7 +53,7 @@ export function DirectionCheck({ face, onClose }: { face: ExpressionStream; onCl
   const patch = useRef<Partial<FaceTuning>>({});
   const samples = useRef<number[]>([]);
   const [noFace, setNoFace] = useState(false);
-  // The stream object changes every frame; timers must not restart because of that.
+  const { faceFound } = useExpressionFrame(face.frames, phase !== 'intro' && phase !== 'done');
   const faceRef = useRef(face);
   faceRef.current = face;
 
@@ -68,9 +69,9 @@ export function DirectionCheck({ face, onClose }: { face: ExpressionStream; onCl
   // If the camera can't see a face for a few seconds, say so instead of silently waiting.
   useEffect(() => {
     if (phase === 'intro' || phase === 'done') { setNoFace(false); return; }
-    const id = setTimeout(() => setNoFace(!faceRef.current.frame.faceFound), 3000);
+    const id = setTimeout(() => setNoFace(!faceRef.current.frames.getSnapshot().faceFound), 3000);
     return () => clearTimeout(id);
-  }, [phase, i, face.frame.faceFound]);
+  }, [phase, i, faceFound]);
 
   useEffect(() => {
     if (phase !== 'prep') return;
