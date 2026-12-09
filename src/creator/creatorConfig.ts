@@ -73,8 +73,8 @@ export const PRESETS: CreatorConfig[] = [
   { ...DEFAULT_CREATOR, name: 'Uncle Raj', face: 'square', skin: SKIN[5], eyes: 'almond', hair: 'sidepart', hairColor: HAIR_COLORS[6], brows: 'thick', glasses: 'square', outfit: 'collar', outfitColor: OUTFIT_COLORS[5], blush: 'none', body: 'broad', mouth: 'wide' },
   { ...DEFAULT_CREATOR, name: 'Ari', face: 'heart', skin: SKIN[3], eyes: 'sparkle', lashes: true, hair: 'ponytail', hairColor: HAIR_COLORS[0], outfit: 'hoodie', outfitColor: OUTFIT_COLORS[1], blush: 'lines', blushColor: BLUSH_COLORS[1], body: 'slim', pantsColor: '#3d4a5c' },
   // Animal villagers, chibi and round like Animal Crossing (original designs).
-  { ...DEFAULT_CREATOR, name: 'Pony', species: 'horse', face: 'oval', skin: '#c98a55', eyes: 'dot', hair: 'short', hairColor: '#5a3520', brows: 'soft', blush: 'soft', blushColor: '#ffb08a',
-    outfit: 'hoodie', outfitColor: '#a9cbee', pantsColor: '#4b6584', shoeColor: '#3d2a1f', body: 'average', mouth: 'small' },
+  { ...DEFAULT_CREATOR, name: 'Pony', species: 'horse', face: 'oval', skin: '#efcf9c', eyes: 'dot', hair: 'short', hairColor: '#7a4e32', brows: 'soft', blush: 'soft', blushColor: '#f4a3a0',
+    outfit: 'hoodie', outfitColor: '#a9cbee', pantsColor: '#4b6584', shoeColor: '#6e4a34', body: 'average', mouth: 'small' },
   { ...DEFAULT_CREATOR, name: 'Duckie', species: 'duck', face: 'round', skin: '#ffe07a', eyes: 'dot', hair: 'short', hairColor: '#ffe07a', brows: 'soft', blush: 'round', blushColor: '#ff9eb0',
     outfit: 'tee', outfitColor: '#9fc6e7', pantsColor: '#4b6584', shoeColor: '#f29a3a', body: 'round', mouth: 'small' },
   { ...DEFAULT_CREATOR, name: 'Kofi', face: 'round', skin: SKIN[6], eyes: 'round', hair: 'afro', hairColor: HAIR_COLORS[0], outfit: 'stripes', outfitColor: '#2f3542', blush: 'soft', blushColor: BLUSH_COLORS[2], body: 'average', mouth: 'wide', shoeColor: '#e86f5b' },

@@ -52,7 +52,8 @@ describe('retrieval understands other languages, Singlish and dialect', () => {
     ['தூக்கம் வரவில்லை', 'sleep'],
     ['so kan cheong for the interview', 'breathing'],   // Singlish / Hokkien
     ['wa bo lang', 'lonely'],                           // Hokkien: no one
-    ['exam season damn jialat', 'stress'],
+    ['exam season damn jialat', 'exams'], // now has its own exams card (was 'stress')
+    ['work damn jialat', 'stress'],
   ])('"%s" -> %s', (text, id) => expect(retrieve(text)?.card.id).toBe(id));
 
   it('still says nothing when it has nothing good', () => expect(retrieve('今天天气怎么样')).toBeNull());

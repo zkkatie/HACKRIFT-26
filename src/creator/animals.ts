@@ -72,47 +72,54 @@ function duck(c: CreatorConfig): DrawnRig {
 }
 
 function horse(c: CreatorConfig): DrawnRig {
-  const fur = c.skin, muzzle = mix(fur, '#fff3df', 0.55), inner = mix(fur, '#ffe1cc', 0.5);
-  const mane = c.hairColor, hoof = c.shoeColor;
-  const CX = 500, HY = 330;
+  const fur = c.skin, snout = mix(fur, '#fff6e2', 0.55), belly = mix(fur, '#fff6e2', 0.3), earPink = '#f2a8a3';
+  const mane = c.hairColor, maneHi = mix(mane, '#ffffff', 0.22), hoof = c.shoeColor;
+  const CX = 500;
   const parts: DrawnRig['parts'] = {};
-  // Body and legs (front view, sitting up like a toy), then the big head on top.
-  const leg = (s: number) => `<path d="M ${CX + s * 70 - 42} ${720} L ${CX + s * 70 - 42} ${820} Q ${CX + s * 70} ${834} ${CX + s * 70 + 42} ${820} L ${CX + s * 70 + 42} ${720} Z" fill="${fur}" ${line(12)}/>
-    <path d="M ${CX + s * 70 - 42} ${800} L ${CX + s * 70 + 42} ${800} L ${CX + s * 70 + 42} ${822} Q ${CX + s * 70} ${838} ${CX + s * 70 - 42} ${822} Z" fill="${hoof}" ${line(10)}/>`;
-  const ear = (s: number) => `<path d="M ${CX + s * 120} ${HY - 150} Q ${CX + s * 150} ${HY - 300} ${CX + s * 196} ${HY - 250} Q ${CX + s * 214} ${HY - 180} ${CX + s * 190} ${HY - 120} Z" fill="${fur}" ${line(12)}/>
-    <path d="M ${CX + s * 146} ${HY - 160} Q ${CX + s * 160} ${HY - 250} ${CX + s * 188} ${HY - 224} Q ${CX + s * 196} ${HY - 180} ${CX + s * 182} ${HY - 140} Z" fill="${inner}"/>`;
-  const head = `M ${CX} ${HY - 210} C ${CX + 170} ${HY - 210} ${CX + 230} ${HY - 110} ${CX + 226} ${HY + 20} C ${CX + 222} ${HY + 130} ${CX + 170} ${HY + 200} ${CX} ${HY + 200}
-    C ${CX - 170} ${HY + 200} ${CX - 222} ${HY + 130} ${CX - 226} ${HY + 20} C ${CX - 230} ${HY - 110} ${CX - 170} ${HY - 210} ${CX} ${HY - 210} Z`;
-  parts.body = L(CX - 290, HY - 320, 580, 860, `
+  // Tall pointed ears with pink insides.
+  const ear = (s: number) => `<path d="M ${CX + s * 70} 190 Q ${CX + s * 96} 40 ${CX + s * 160} 36 Q ${CX + s * 196} 110 ${CX + s * 172} 220 Z" fill="${fur}" ${line(12)}/>
+    <path d="M ${CX + s * 100} 180 Q ${CX + s * 118} 86 ${CX + s * 152} 80 Q ${CX + s * 172} 130 ${CX + s * 156} 196 Z" fill="${earPink}"/>`;
+  // A sitting, chubby body with back legs poking out to the sides.
+  const backLeg = (s: number) => {
+    const x = CX + s * 172, y = 770;
+    return `<g transform="rotate(${s * -30} ${x} ${y})">
+      <path d="M ${x - 46} ${y - 40} L ${x - 46} ${y + 60} Q ${x} ${y + 84} ${x + 46} ${y + 60} L ${x + 46} ${y - 40} Z" fill="${fur}" ${line(12)}/>
+      <path d="M ${x - 46} ${y + 26} L ${x + 46} ${y + 26} L ${x + 46} ${y + 60} Q ${x} ${y + 84} ${x - 46} ${y + 60} Z" fill="${hoof}" ${line(10)}/></g>`;
+  };
+  // A long horse face: widest at the cheeks, narrowing to a soft snout.
+  const head = `M ${CX} 130 C ${CX + 120} 130 ${CX + 192} 210 ${CX + 190} 320 C ${CX + 188} 410 ${CX + 150} 470 ${CX + 136} 520
+    C ${CX + 120} 584 ${CX + 60} 596 ${CX} 596 C ${CX - 60} 596 ${CX - 120} 584 ${CX - 136} 520 C ${CX - 150} 470 ${CX - 188} 410 ${CX - 190} 320 C ${CX - 192} 210 ${CX - 120} 130 ${CX} 130 Z`;
+  parts.body = L(CX - 300, 0, 600, 900, `
     ${ear(-1)}${ear(1)}
-    <path d="M ${CX - 150} ${HY + 170} Q ${CX - 170} ${730} ${CX - 120} ${740} L ${CX + 120} ${740} Q ${CX + 170} ${730} ${CX + 150} ${HY + 170} Z" fill="${fur}" ${line(13)}/>
-    ${leg(-1)}${leg(1)}
+    ${backLeg(-1)}${backLeg(1)}
+    <path d="M ${CX - 120} 540 Q ${CX - 196} 640 ${CX - 184} 730 Q ${CX - 170} 820 ${CX} 820 Q ${CX + 170} 820 ${CX + 184} 730 Q ${CX + 196} 640 ${CX + 120} 540 Z" fill="${fur}" ${line(13)}/>
+    <ellipse cx="${CX}" cy="720" rx="100" ry="76" fill="${belly}"/>
     <path d="${head}" fill="${fur}" ${line(14)}/>
-    <path d="M ${CX - 14} ${HY - 150} Q ${CX} ${HY - 160} ${CX + 14} ${HY - 150} L ${CX + 34} ${HY + 40} Q ${CX} ${HY + 60} ${CX - 34} ${HY + 40} Z" fill="${muzzle}" opacity=".95"/>
-    <ellipse cx="${CX}" cy="${HY + 105}" rx="${178}" ry="${98}" fill="${muzzle}" ${line(13)}/>
-    <ellipse cx="${CX - 62}" cy="${HY + 80}" rx="13" ry="16" fill="${ink}"/><ellipse cx="${CX + 62}" cy="${HY + 80}" rx="13" ry="16" fill="${ink}"/>`);
-  // Mane down one side and a tail (behind), and a tufty forelock on top (in front): the "hair".
-  parts.hairBack = L(CX - 330, HY - 260, 680, 900, `
-    <path d="M ${CX + 120} ${610} Q ${CX + 250} ${560} ${CX + 280} ${650} Q ${CX + 300} ${720} ${CX + 250} ${760} Q ${CX + 262} ${700} ${CX + 220} ${690} Q ${CX + 230} ${730} ${CX + 196} ${750} Q ${CX + 206} ${680} ${CX + 120} ${670} Z" fill="${mane}" ${line(12)}/>
-    <path d="M ${CX + 190} ${HY - 140} Q ${CX + 300} ${HY - 90} ${CX + 270} ${HY} Q ${CX + 310} ${HY + 50} ${CX + 260} ${HY + 110} Q ${CX + 290} ${HY + 170} ${CX + 220} ${HY + 200} L ${CX + 200} ${HY} Z" fill="${mane}" ${line(12)}/>`);
-  parts.hairFront = L(CX - 160, HY - 300, 320, 220, `
-    <path d="M ${CX - 80} ${HY - 170} Q ${CX - 96} ${HY - 240} ${CX - 30} ${HY - 246} Q ${CX} ${HY - 286} ${CX + 40} ${HY - 248} Q ${CX + 100} ${HY - 240} ${CX + 82} ${HY - 176}
-      Q ${CX + 60} ${HY - 140} ${CX + 36} ${HY - 160} Q ${CX + 14} ${HY - 120} ${CX - 8} ${HY - 152} Q ${CX - 40} ${HY - 126} ${CX - 52} ${HY - 160} Q ${CX - 74} ${HY - 140} ${CX - 80} ${HY - 170} Z" fill="${mane}" ${line(12)}/>`);
-  // Front legs as little arms (so it can wave), with hooves.
+    <path d="M ${CX - 118} 512 Q ${CX - 120} 446 ${CX} 440 Q ${CX + 120} 446 ${CX + 118} 512 Q ${CX + 110} 586 ${CX} 588 Q ${CX - 110} 586 ${CX - 118} 512 Z" fill="${snout}"/>
+    <ellipse cx="${CX - 40}" cy="486" rx="11" ry="14" fill="${ink}"/><ellipse cx="${CX + 40}" cy="486" rx="11" ry="14" fill="${ink}"/>`);
+  // Long mane flowing down one side of the neck, and a tail behind the body.
+  parts.hairBack = L(CX - 300, 100, 600, 800, `
+    <path d="M ${CX - 110} 160 Q ${CX - 220} 190 ${CX - 236} 300 Q ${CX - 276} 350 ${CX - 246} 410 Q ${CX - 282} 470 ${CX - 236} 520 Q ${CX - 252} 590 ${CX - 180} 620 L ${CX - 130} 420 Z" fill="${mane}" ${line(12)}/>
+    <path d="M ${CX + 160} 700 Q ${CX + 250} 660 ${CX + 270} 730 Q ${CX + 290} 790 ${CX + 250} 850 Q ${CX + 240} 800 ${CX + 212} 800 Q ${CX + 220} 840 ${CX + 190} 870 Q ${CX + 200} 790 ${CX + 160} 770 Z" fill="${mane}" ${line(12)}/>`);
+  // A big forelock swooping across the forehead to one side.
+  parts.hairFront = L(CX - 170, 60, 340, 260, `
+    <path d="M ${CX - 136} 214 Q ${CX - 150} 120 ${CX - 40} 100 Q ${CX + 70} 82 ${CX + 128} 156 Q ${CX + 160} 200 ${CX + 136} 262 Q ${CX + 108} 222 ${CX + 76} 224 Q ${CX + 86} 260 ${CX + 54} 284 Q ${CX + 36} 232 ${CX - 6} 214 Q ${CX - 60} 198 ${CX - 84} 238 Q ${CX - 118} 240 ${CX - 136} 214 Z" fill="${mane}" ${line(12)}/>
+    <path d="M ${CX - 70} 150 Q ${CX} 124 ${CX + 64} 160 M ${CX - 40} 186 Q ${CX + 20} 166 ${CX + 80} 196" stroke="${maneHi}" stroke-width="8" fill="none" stroke-linecap="round"/>`);
+  // Front feet poking out under the tummy (they wave), with dark hooves.
   const arm = (s: -1 | 1) => {
-    const sx = CX + s * 140, top = HY + 230;
-    const g = `<path d="M ${sx - 30} ${top} L ${sx - 30} ${top + 120} Q ${sx} ${top + 134} ${sx + 30} ${top + 120} L ${sx + 30} ${top} Z" fill="${fur}" ${line(12)}/>
-      <path d="M ${sx - 30} ${top + 100} L ${sx + 30} ${top + 100} L ${sx + 30} ${top + 122} Q ${sx} ${top + 136} ${sx - 30} ${top + 122} Z" fill="${hoof}" ${line(9)}/>`;
-    return s < 0 ? L(sx - 60, top - 40, 100, 200, g) : L(sx - 40, top - 40, 100, 200, g);
+    const x = CX + s * 66, top = 740, bot = 880;
+    const g = `<path d="M ${x - 34} ${top} L ${x - 34} ${bot - 14} Q ${x} ${bot + 10} ${x + 34} ${bot - 14} L ${x + 34} ${top} Q ${x} ${top - 20} ${x - 34} ${top} Z" fill="${fur}" ${line(12)}/>
+      <path d="M ${x - 34} ${bot - 42} L ${x + 34} ${bot - 42} L ${x + 34} ${bot - 14} Q ${x} ${bot + 10} ${x - 34} ${bot - 14} Z" fill="${hoof}" ${line(10)}/>`;
+    return L(x - 56, top - 30, 112, bot - top + 60, g);
   };
   parts.lHand = arm(-1); parts.rHand = arm(1);
-  const [lw, lp, rw, rp] = dotEyes(CX, HY - 50, 105, 20, fur);
+  const [lw, lp, rw, rp] = dotEyes(CX, 330, 100, 17, fur);
   Object.assign(parts, { lEyeWhite: lw, lPupil: lp, rEyeWhite: rw, rPupil: rp });
-  const [lb, rb] = brows(CX, HY - 115, 105);
+  const [lb, rb] = brows(CX, 272, 100);
   parts.lBrow = lb; parts.rBrow = rb;
-  const mouth = (k: 1 | -1) => L(CX - 70, HY + 100, 140, 80, `<path d="M ${CX - 44} ${HY + 130} Q ${CX} ${HY + 130 + 30 * k} ${CX + 44} ${HY + 130}" stroke="${ink}" stroke-width="10" fill="none" stroke-linecap="round"/>`);
+  const mouth = (k: 1 | -1) => L(CX - 60, 500, 120, 70, `<path d="M ${CX - 30} ${528} Q ${CX} ${528 + 22 * k} ${CX + 30} ${528}" stroke="${ink}" stroke-width="9" fill="none" stroke-linecap="round"/>`);
   parts.smile = mouth(1); parts.frown = mouth(-1);
-  if (c.blush !== 'none') parts.blush = blushLayer(CX, HY + 20, 175, c.blushColor, c.blush);
+  if (c.blush !== 'none') parts.blush = blushLayer(CX, 390, 140, c.blushColor, c.blush);
   return fillMissing({ name: c.name || 'Pony', width: 1000, height: 1000, parts, extras: [], skin: fur, ink, blushRest: c.blush === 'none' ? 0 : 0.5 });
 }
 

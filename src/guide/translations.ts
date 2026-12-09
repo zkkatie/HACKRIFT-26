@@ -2,6 +2,7 @@
 // the sources stay the English NHS / WHO pages. Have native speakers review before a real pilot (docs/SAFETY.md).
 import type { GuideCard } from './library';
 import type { Lang } from './languages';
+import { MORE_CARD_TEXT, MORE_TOPICS } from './translations.more';
 
 interface UiText {
   welcome: (pet: string) => string;
@@ -122,20 +123,10 @@ export const CARD_TEXT: Record<Exclude<Lang, 'en'>, Record<string, CardText>> = 
       intro: '生活作息上的小改变，对睡眠会有很大帮助。试试其中一两个。',
       steps: ['每天在差不多的时间上床、起床。', '睡前大约一小时，把手机和屏幕放下。', '做些让自己放松的事：看看书，或做个呼吸练习。', '如果烦恼让你睡不着，把它们写下来，或者和信任的人聊一聊。', '如果睡不着，不要勉强自己。舒服地躺着休息，让睡意自然到来。'],
     },
-    'reach-out': {
-      title: '向别人倾诉',
-      intro: '和别人聊聊，是你能为自己做的最有帮助的事情之一。从小处开始也没关系。',
-      steps: ['选一个让你感到安心的人：朋友、家人、老师或辅导员。', '可以从简单的话开始，比如：“可以聊聊吗？我最近感觉不太好。”', '如果当面说很难，可以在 Mirrorpet 里用你的虚拟形象打给他们。他们会看到你的表情，而不是你的脸。', '你也可以随时打热线，和受过训练的人聊聊（见 Reach out）。'],
-    },
     'be-kind': {
       title: '善待自己',
       intro: '日子难过的时候，脑海里的声音可能会变得很苛刻。我们试着对自己温柔一点。',
       steps: ['留意那个不友善的想法，并把它说出来：“我正在产生‘我不够好’的想法。”', '轻轻把手放在胸口或手臂上，就像在安慰一个朋友。', '问问自己：如果朋友有这样的感受，我会对他说什么？把这些话对自己说。', '然后选一件小小的、善待自己的事，今天就去做。'],
-    },
-    stress: {
-      title: '事情太多的时候',
-      intro: '压力很快就会堆积起来。把事情拆小，同时照顾好自己，会有很大帮助。',
-      steps: ['把脑海里所有的事情写下来，然后只挑一个小小的下一步。', '休息一下，稍微活动身体，哪怕只是散散步。', '照顾好基本需要：喝水、吃饭和睡觉，会让压力更容易应付。', '告诉别人你的近况。你不必一个人扛。'],
     },
   },
   ms: {
@@ -159,20 +150,10 @@ export const CARD_TEXT: Record<Exclude<Lang, 'en'>, Record<string, CardText>> = 
       intro: 'Perubahan kecil pada rutin anda boleh memberi perbezaan besar kepada tidur. Cuba satu atau dua daripada ini.',
       steps: ['Tidur dan bangun pada waktu yang lebih kurang sama setiap hari.', 'Jauhkan telefon dan skrin kira-kira sejam sebelum tidur.', 'Tenangkan diri dengan sesuatu yang santai: membaca, atau latihan pernafasan.', 'Jika kerisauan membuat anda berjaga, tuliskannya atau bincangkannya dengan orang yang anda percayai.', 'Jika anda tidak dapat tidur, jangan paksa diri. Berehat dengan selesa dan biarkan tidur datang sendiri.'],
     },
-    'reach-out': {
-      title: 'Menghubungi seseorang',
-      intro: 'Bercakap dengan seseorang ialah antara perkara paling membantu yang boleh anda lakukan. Tidak mengapa untuk bermula sedikit demi sedikit.',
-      steps: ['Pilih seorang yang membuat anda rasa selamat: kawan, ahli keluarga, guru atau kaunselor.', 'Anda boleh mulakan dengan sesuatu yang mudah, seperti "Boleh kita berbual? Saya rasa tak berapa baik kebelakangan ini."', 'Jika sukar bercakap secara bersemuka, hubungi mereka melalui Mirrorpet sebagai avatar anda. Mereka akan nampak ekspresi anda, bukan wajah anda.', 'Anda juga boleh bercakap dengan orang terlatih pada bila-bila masa melalui talian bantuan (lihat Reach out).'],
-    },
     'be-kind': {
       title: 'Berbaik dengan diri sendiri',
       intro: 'Apabila keadaan sukar, suara dalam kepala kita boleh menjadi sangat keras. Mari kita cuba berlembut sedikit dengan diri anda.',
       steps: ['Sedari fikiran yang tidak baik itu, dan namakannya: "Saya sedang ada fikiran bahawa saya tidak cukup baik."', 'Letakkan tangan di dada atau lengan anda dengan lembut, seperti sedang memujuk seorang kawan.', 'Tanya: apa yang akan saya katakan kepada kawan yang rasa begini? Katakan itu kepada diri sendiri.', 'Kemudian pilih satu perkara kecil yang baik untuk diri anda hari ini.'],
-    },
-    stress: {
-      title: 'Apabila terlalu banyak perkara perlu dibuat',
-      intro: 'Tekanan cepat bertimbun. Memecahkannya kepada bahagian kecil dan menjaga diri boleh sangat membantu.',
-      steps: ['Tulis semua yang ada dalam fikiran, kemudian pilih satu langkah kecil yang seterusnya sahaja.', 'Ambil rehat sekejap dan gerakkan badan sedikit, walaupun hanya berjalan sebentar.', 'Jaga perkara asas: air, makanan dan tidur membuatkan tekanan lebih mudah dikawal.', 'Beritahu seseorang keadaan anda. Anda tidak perlu menanggungnya seorang diri.'],
     },
   },
   ta: {
@@ -196,23 +177,17 @@ export const CARD_TEXT: Record<Exclude<Lang, 'en'>, Record<string, CardText>> = 
       intro: 'உங்கள் அன்றாட வழக்கத்தில் சிறிய மாற்றங்கள் தூக்கத்தில் பெரிய வித்தியாசத்தை ஏற்படுத்தும். இவற்றில் ஒன்றிரண்டை முயற்சி செய்யுங்கள்.',
       steps: ['தினமும் ஏறக்குறைய ஒரே நேரத்தில் படுக்கைக்குச் சென்று, ஒரே நேரத்தில் எழுந்திருங்கள்.', 'தூங்குவதற்கு ஒரு மணி நேரம் முன்பு கைபேசி மற்றும் திரைகளை ஒதுக்கி வையுங்கள்.', 'அமைதியான ஏதாவது செய்து ஓய்வெடுங்கள்: வாசிப்பு, அல்லது மூச்சுப் பயிற்சி.', 'கவலைகள் உங்களைத் தூங்கவிடாமல் செய்தால், அவற்றை எழுதுங்கள் அல்லது நம்பிக்கையான ஒருவரிடம் பேசுங்கள்.', 'தூக்கம் வரவில்லை என்றால், வற்புறுத்த வேண்டாம். வசதியாக ஓய்வெடுங்கள், தூக்கம் தானாக வரட்டும்.'],
     },
-    'reach-out': {
-      title: 'ஒருவரிடம் மனம் திறந்து பேசுவது',
-      intro: 'ஒருவரிடம் பேசுவது நீங்கள் செய்யக்கூடிய மிகவும் உதவியான விஷயங்களில் ஒன்று. சிறிதாகத் தொடங்கினாலும் பரவாயில்லை.',
-      steps: ['பாதுகாப்பாக உணர வைக்கும் ஒருவரைத் தேர்ந்தெடுங்கள்: நண்பர், குடும்பத்தினர், ஆசிரியர் அல்லது ஆலோசகர்.', 'எளிமையாகத் தொடங்கலாம், உதாரணமாக: "நாம் பேசலாமா? கொஞ்ச நாளாக நான் நன்றாக இல்லை."', 'நேருக்கு நேர் பேசுவது கடினமாக இருந்தால், Mirrorpet-இல் உங்கள் அவதாரமாக அவர்களை அழையுங்கள். அவர்கள் உங்கள் முகத்தைப் பார்க்க மாட்டார்கள், உங்கள் முகபாவனைகளை மட்டுமே பார்ப்பார்கள்.', 'உதவி எண்ணில் பயிற்சி பெற்றவர்களிடமும் எப்போது வேண்டுமானாலும் பேசலாம் (Reach out பார்க்கவும்).'],
-    },
     'be-kind': {
       title: 'உங்களிடம் நீங்களே அன்பாக இருப்பது',
       intro: 'கஷ்டமான நேரங்களில், நம் மனதில் ஒலிக்கும் குரல் மிகவும் கடுமையாகலாம். உங்களிடம் கொஞ்சம் அன்பாக இருக்க முயற்சிப்போம்.',
       steps: ['அந்தக் கடுமையான எண்ணத்தைக் கவனித்து, அதற்குப் பெயரிடுங்கள்: "நான் போதுமானவர் இல்லை என்ற எண்ணம் எனக்கு வருகிறது."', 'ஒரு நண்பரைத் தேற்றுவது போல, உங்கள் மார்பின் மீதோ கையின் மீதோ மெதுவாகக் கை வையுங்கள்.', 'கேளுங்கள்: இப்படி உணரும் ஒரு நண்பரிடம் நான் என்ன சொல்வேன்? அதையே உங்களுக்கும் சொல்லுங்கள்.', 'பிறகு, இன்று உங்களுக்காகச் செய்யக்கூடிய ஒரு சிறிய, அன்பான விஷயத்தைத் தேர்ந்தெடுங்கள்.'],
     },
-    stress: {
-      title: 'செய்ய வேண்டியது அதிகமாக இருக்கும்போது',
-      intro: 'அழுத்தம் வேகமாகக் குவிந்துவிடும். வேலையைச் சிறிய பகுதிகளாகப் பிரித்து, உங்களைக் கவனித்துக்கொள்வது மிகவும் உதவும்.',
-      steps: ['மனதில் உள்ள அனைத்தையும் எழுதுங்கள், பிறகு அடுத்து செய்ய ஒரு சிறிய படியை மட்டும் தேர்ந்தெடுங்கள்.', 'சிறிய இடைவேளைகள் எடுத்து, உடலைக் கொஞ்சம் அசையுங்கள், ஒரு சிறு நடையாக இருந்தாலும் சரி.', 'அடிப்படைகளைக் கவனியுங்கள்: தண்ணீர், உணவு, தூக்கம் ஆகியவை மன அழுத்தத்தைச் சமாளிக்க உதவும்.', 'நீங்கள் எப்படி இருக்கிறீர்கள் என்று ஒருவரிடம் சொல்லுங்கள். இதை நீங்கள் தனியாகச் சுமக்க வேண்டியதில்லை.'],
-    },
   },
 };
+
+// Cards and chips added with the help chat (translations.more.ts).
+for (const l of ['zh', 'ms', 'ta'] as const) Object.assign(CARD_TEXT[l], MORE_CARD_TEXT[l]);
+for (const l of ['en', 'zh', 'ms', 'ta'] as const) Object.assign(UI[l].topics, MORE_TOPICS[l]);
 
 /** The card in the given language (falls back to English for anything missing). */
 export function localizeCard(card: GuideCard, lang: Lang): GuideCard {
