@@ -1,0 +1,16 @@
+/* Senior mode text size (see textSize.ts). --text-zoom is set on <html> only when the size isn't Standard.
+   zoom scales the page content like browser zoom does: text, buttons and spacing grow together and reflow. */
+.ui-main, #root > main { zoom: var(--text-zoom, 1); }
+
+/* The nav is sized from the screen width, so zooming it would push it off screen. Its labels grow instead. */
+html[data-text-size] .ui-nav-item { font-size: calc(13px * var(--text-zoom)); }
+html[data-text-size] .ui .tn-link { font-size: calc(17px * var(--text-zoom)); }
+
+/* Zoom also scales screen-height sizes: keep the home hero one screen tall. */
+html[data-text-size] .ui.wide .hx { min-height: calc((100vh - 140px) / var(--text-zoom)); }
+
+/* The picker: three A's, growing. Sizes are fixed so the buttons show the difference at any zoom. */
+.text-size .ui-seg-btn, .ui .text-size .ui-seg-btn { min-width: 52px; padding: 0 12px; font-family: Georgia, serif; line-height: 1; }
+.text-size .ts-standard { font-size: 16px; }
+.text-size .ts-large { font-size: 21px; }
+.text-size .ts-largest { font-size: 27px; }

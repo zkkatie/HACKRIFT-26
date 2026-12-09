@@ -41,6 +41,7 @@ import { useScrollEffects, useScrollReveal } from './motion';
 import { opensCheckIn } from '../reminder/reminder';
 import { useDailyReminder } from '../reminder/reminderStore';
 import { ReminderSettings } from '../reminder/ReminderSettings';
+import { TextSizeRow } from '../a11y/TextSizePicker';
 import { IdlePet } from './IdlePet';
 
 // Screens most visits never open: downloaded the first time they're shown.
@@ -572,6 +573,7 @@ function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHist
       </section>
       <section className="set-group">
         <h2>Look and sound</h2>
+        <TextSizeRow />
         <div className="set-row">
           <div><strong>Avatar style</strong><span>Flat drawing or soft 3D.</span></div>
           <div className="ui-seg" role="group" aria-label="Avatar style">

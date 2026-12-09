@@ -4,6 +4,9 @@ import { deleteAllData, readAllData } from '../storage';
 import { ContactLink } from './ReachOut';
 import { PACKS, detectRegion, type Region } from './resources';
 import { sanitizeReminder, timeLabel } from '../reminder/reminder';
+import { TEXT_SIZES, applyTextSize, sanitizeTextSize, useTextSize } from '../a11y/textSize';
+import { useReminder } from '../reminder/reminderStore';
+import { TextSizePicker } from '../a11y/TextSizePicker';
 import './safety.css';
 
 export function Consent({ onAccept }: { onAccept: () => void }) {
@@ -13,6 +16,7 @@ export function Consent({ onAccept }: { onAccept: () => void }) {
 
   return (
     <div className="card consent">
+      <div className="consent-size"><span>Text size</span><TextSizePicker /></div>
       <h2>Before we start</h2>
       <p className="muted">Mirrorpet is built so your data stays yours. Here is exactly what that means.</p>
       <ul className="promises">
@@ -49,6 +53,7 @@ function describeItem(key: string, value: unknown): string {
     case 'entries': { const n = Array.isArray(value) ? value.length : 0; return `Check-ins: ${n} ${n === 1 ? 'day' : 'days'}`; }
     case 'consent': return `Consent: given ${new Date((value as { at: string }).at).toLocaleDateString()}`;
     case 'region': return `Helpline country: ${PACKS[value as Region]?.name ?? String(value)}`;
+    case 'textSize': return `Text size: ${TEXT_SIZES[sanitizeTextSize(value)].label}`;
     case 'reminder': { const r = sanitizeReminder(value); return `Daily reminder: ${r.on ? `on at ${timeLabel(r.time)}` : 'off'}`; }
     default: return `Setting: ${key}`;
   }
@@ -65,10 +70,11 @@ function downloadJson(data: unknown, filename: string) {
 
 export function PrivacySettings({ onDeleted }: { onDeleted: () => void }) {
   const [confirming, setConfirming] = useState(false);
+  useTextSize(); useReminder(); // re-render when these settings change on the same screen, so the list below stays true
   const data = readAllData();
   const keys = Object.keys(data);
 
-  const remove = () => { deleteAllData(); setConfirming(false); onDeleted(); };
+  const remove = () => { deleteAllData(); applyTextSize(); setConfirming(false); onDeleted(); }; // everything, text size included
 
   return (
     <div className="card privacy">

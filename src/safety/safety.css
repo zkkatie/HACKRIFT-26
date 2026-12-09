@@ -35,4 +35,6 @@ button.quiet { border: none; background: none; text-decoration: underline; color
 .confirm { background: #fdf1f2; border-radius: 12px; padding: 12px 14px; }
 .confirm p { margin-top: 0; }
 
+.consent-size { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+
 header .help-now { border-color: #b3404a; color: #b3404a; }
