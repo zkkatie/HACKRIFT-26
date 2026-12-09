@@ -24,6 +24,37 @@ npm test             # unit tests (baseline + crisis filter)
 - **3D pet:** the "Pet: 3D / 2D" button switches between the 3D duck (`src/pet3d/`) and the 2D pet (`src/pet/`). Same props, so either works on every screen.
 - **Offline-safe:** the face model is in `public/mediapipe`, and `npm install` copies the wasm there. No CDN needed at the venue.
 
+## Going live: calls between any two places in the world
+
+Three pieces make an internet call work. All of them are already in this repo:
+
+1. **A public https address** for the app (Cloudflare Workers, free plan).
+2. **A call server both people can reach** (`/signal`). It only introduces the two devices; no audio or video passes through it.
+3. **A way through blocked networks.** STUN (free) lets most home wifi connect directly. Mobile data, school and
+   office networks often block that, so a **TURN relay** forwards the call instead. The call stays encrypted end to
+   end: the relay only sees scrambled packets. Cloudflare Realtime TURN: first 1,000 GB a month free.
+
+**Deploy (about 10 minutes, once):**
+
+```bash
+npx wrangler login                     # opens a browser: sign in to (or create) a free Cloudflare account
+# Cloudflare dashboard > Realtime > TURN Server > Create: copy the Key ID and the API token, then:
+npx wrangler secret put TURN_KEY_ID -c cloudflare/wrangler.jsonc
+npx wrangler secret put TURN_KEY_API_TOKEN -c cloudflare/wrangler.jsonc
+npm run cf:deploy                      # prints https://mirrorpet.<your-account>.workers.dev
+```
+
+Share that address. Anyone can join a call by room code or as a friend, from any country.
+
+**Check it before the demo:** one person on a phone using mobile data, the other on laptop wifi. In the call,
+tap the lock badge: it shows the route (direct or through the TURN relay) and the safety code. Add `?relay` to
+the address on both sides to force the relay and prove TURN works.
+
+Notes: the 44 MB speech model is not uploaded to Cloudflare (files over 25 MB aren't allowed, see
+`public/.assetsignore`); on the hosted site voice notes fetch it from Hugging Face the first time. Hosting with
+Node instead (`npm run build && npm run serve`, e.g. on Render): set `TURN_KEY_ID`/`TURN_KEY_API_TOKEN`, or
+`TURN_URLS`, `TURN_USERNAME`, `TURN_CREDENTIAL` for any other TURN server.
+
 ## AI in Mirrorpet (all on the device, nothing uploaded)
 
 | What | Model | Where |

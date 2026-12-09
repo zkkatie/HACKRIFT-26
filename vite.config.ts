@@ -16,6 +16,7 @@ export default defineConfig({
       '/signal': { target: `ws://localhost:${signalPort}`, ws: true },
       // Trusted search for the guide (server/search.js). Topic ids only; the key stays on the server.
       '/api/search': { target: `http://localhost:${searchPort}` },
+      '/api/turn': { target: `http://localhost:${searchPort}` },
     },
   },
 });

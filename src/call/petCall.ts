@@ -2,6 +2,7 @@
 // If the P2P data channel isn't open (bad wifi / firewall), frames go through the signalling server instead.
 import type { CallMessage } from '../contracts';
 import { readCallMessage, type ValidatedCallMessage } from './messages';
+import { getIceServers, hasTurn, STUN_ONLY } from './iceServers';
 import { mediaSecurity, open, relayKey, roomId, safetyCode, seal, signallingSecurity, type CallSecurity } from './callCrypto';
 
 export type CallState = 'idle' | 'waiting' | 'connecting' | 'p2p' | 'relay' | 'ended' | 'error';
@@ -16,7 +17,6 @@ interface Options {
   getMic?: (signal: AbortSignal) => Promise<{ stream: MediaStream; stop(): void }>;
 }
 
-const ICE: RTCConfiguration = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
 const RELAY_AFTER_MS = 6000;
 const MAX_SIGNAL_BYTES = 64 * 1024;
 const MAX_MESSAGE_BYTES = 4096;
@@ -93,7 +93,9 @@ export function startPetCall(o: Options) {
   };
 
   const makePc = async () => {
-    const peer = new RTCPeerConnection(ICE);
+    // ?relay forces the call through the TURN relay: a quick way to check TURN works before a demo.
+    const forceRelay = typeof location !== 'undefined' && new URLSearchParams(location.search).has('relay') && hasTurn(iceServers);
+    const peer = new RTCPeerConnection({ iceServers, iceTransportPolicy: forceRelay ? 'relay' : 'all' });
     pc = peer;
     peer.onicecandidate = e => { if (pc === peer && e.candidate) wsSend({ type: 'signal', data: { candidate: e.candidate } }); };
     peer.ontrack = e => { if (pc === peer && e.streams[0]) o.onRemoteAudio(e.streams[0]); };
@@ -120,7 +122,11 @@ export function startPetCall(o: Options) {
     return peer;
   };
 
+  // Fetch STUN/TURN before joining, so the first connection attempt already has the relay as a backup.
+  let iceServers: RTCIceServer[] = STUN_ONLY;
+  const iceReady = getIceServers().then(s => { iceServers = s; });
   ws.onopen = async () => {
+    await iceReady;
     try { key = await relayKey(o.room); wsSend({ type: 'join', room: await roomId(o.room) }); }
     catch { key = null; wsSend({ type: 'join', room: o.room }); }
   };

@@ -120,6 +120,27 @@ async function search(url, env) {
   } catch { return json({ error: 'search-failed' }, 502); }
 }
 
+// TURN relay logins for calls across networks (mobile data, school/office wifi). Cloudflare Realtime TURN:
+//   npx wrangler secret put TURN_KEY_ID -c cloudflare/wrangler.jsonc
+//   npx wrangler secret put TURN_KEY_API_TOKEN -c cloudflare/wrangler.jsonc
+// Logins last 24 h. Without the secrets, calls still work wherever a direct connection is possible.
+let turnCache = null;
+async function turn(env) {
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return json({ error: 'not-configured' }, 404);
+  if (turnCache && Date.now() - turnCache.at < 3600 * 1000) return json(turnCache.body);
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ttl: 86400 }),
+    });
+    if (!r.ok) throw new Error(String(r.status));
+    const body = { iceServers: (await r.json()).iceServers };
+    turnCache = { at: Date.now(), body };
+    return json(body);
+  } catch { return json({ error: 'turn-failed' }, 502); }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -129,6 +150,7 @@ export default {
     }
     if (url.pathname === '/api/search/status') return json({ enabled: !!env.TAVILY_API_KEY });
     if (url.pathname === '/api/search') return search(url, env);
+    if (url.pathname === '/api/turn') return turn(env);
     return env.ASSETS.fetch(req);
   },
 };

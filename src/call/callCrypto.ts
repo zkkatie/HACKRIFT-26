@@ -56,7 +56,7 @@ export interface CallSecurity {
   /** 6 emoji both people can compare to rule out anyone in the middle. Undefined until connected directly. */
   safetyCode?: string;
   /** WebRTC transport: audio + direct data channel. */
-  media: { encrypted: boolean; protocol?: string; cipher?: string };
+  media: { encrypted: boolean; protocol?: string; cipher?: string; route?: 'direct' | 'relay' };
   /** Expressions through the server when P2P fails. */
   relay: 'aes-gcm' | 'plain';
   /** Link to the call server. */
@@ -67,10 +67,15 @@ export async function mediaSecurity(pc: RTCPeerConnection | null): Promise<CallS
   if (!pc) return { encrypted: false };
   const stats = await pc.getStats();
   let out: CallSecurity['media'] = { encrypted: false };
+  // Which path the call actually took: straight between devices, or bounced through a TURN relay.
+  let pairId: string | undefined;
+  stats.forEach((r: any) => { if (r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId; });
+  const pair: any = pairId ? stats.get(pairId) : undefined;
+  const viaRelay = pair && [pair.localCandidateId, pair.remoteCandidateId].some(id => (stats.get(id) as any)?.candidateType === 'relay');
   stats.forEach((r: any) => {
     if (r.type === 'transport' && r.dtlsState === 'connected') {
       const v = ({ FEFF: '1.0', FEFD: '1.2', FEFC: '1.3' } as Record<string, string>)[String(r.tlsVersion).toUpperCase()];
-      out = { encrypted: true, protocol: v ? `DTLS ${v}` : 'DTLS', cipher: r.srtpCipher || r.dtlsCipher };
+      out = { encrypted: true, protocol: v ? `DTLS ${v}` : 'DTLS', cipher: r.srtpCipher || r.dtlsCipher, route: pair ? (viaRelay ? 'relay' : 'direct') : undefined };
     }
   });
   return out;

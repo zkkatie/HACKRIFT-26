@@ -1,0 +1,3 @@
+# Cloudflare Workers can't host files over 25 MB, and the speech model is 30.7 MB.
+# On the hosted site, voice notes fetch the model from Hugging Face on first use instead (audio still never leaves).
+models/

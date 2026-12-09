@@ -58,6 +58,24 @@ createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
   if (url.pathname === '/api/search/status') return send(200, { enabled: !!KEY });
+  // TURN relay for calls across networks, when hosted with Node. Either Cloudflare TURN keys
+  // (TURN_KEY_ID + TURN_KEY_API_TOKEN) or any TURN server (TURN_URLS comma-separated, TURN_USERNAME, TURN_CREDENTIAL).
+  if (url.pathname === '/api/turn') {
+    if (process.env.TURN_KEY_ID && process.env.TURN_KEY_API_TOKEN) {
+      try {
+        const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${process.env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+          method: 'POST', headers: { authorization: `Bearer ${process.env.TURN_KEY_API_TOKEN}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ ttl: 86400 }),
+        });
+        if (!r.ok) throw new Error(String(r.status));
+        return send(200, { iceServers: (await r.json()).iceServers });
+      } catch { return send(502, { error: 'turn-failed' }); }
+    }
+    if (process.env.TURN_URLS && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL) {
+      return send(200, { iceServers: [{ urls: process.env.TURN_URLS.split(',').map(u => u.trim()), username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL }] });
+    }
+    return send(404, { error: 'not-configured' });
+  }
   if (url.pathname !== '/api/search') return send(404, { error: 'not-found' });
   if (!KEY) return send(503, { error: 'not-configured' });
   const topic = url.searchParams.get('topic') ?? '';

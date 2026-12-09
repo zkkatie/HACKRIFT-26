@@ -27,7 +27,10 @@ export function SecurityBadge({ read, state }: { read: () => Promise<CallSecurit
       </button>
       {open && (
         <span className="sec-detail" role="note">
-          <span>Voice and expressions: {sec.media.encrypted ? `${sec.media.protocol ?? 'DTLS'}-SRTP${sec.media.cipher ? `, ${sec.media.cipher}` : ''}, straight between your two devices.` : 'not connected directly yet.'}</span>
+          <span>Voice and expressions: {sec.media.encrypted ? `${sec.media.protocol ?? 'DTLS'}-SRTP${sec.media.cipher ? `, ${sec.media.cipher}` : ''}.` : 'not connected yet.'}</span>
+          {sec.media.route && <span>Route: {sec.media.route === 'relay'
+            ? 'through a TURN relay (a direct path was blocked). The relay only passes on scrambled packets it cannot read.'
+            : 'direct between your devices.'}</span>}
           {sec.safetyCode && (
             <span className="sec-code">
               <b>Safety code: <span className="sec-emoji">{sec.safetyCode}</span></b>
