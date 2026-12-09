@@ -32,8 +32,11 @@ export function CheckIn({ subscribe, onDone }: Props) {
   const stats = useRef({ n: 0, smile: 0, away: 0 });
   const signals = useRef(new FaceSignalAccumulator());
 
+  // Practice face / demo replays are not you: never let them into your baseline.
+  const [sawSynthetic, setSawSynthetic] = useState(false);
   useEffect(() => subscribe(f => {
     if (!f.t) return;
+    if (f.synthetic) { setSawSynthetic(true); return; }
     stats.current.n++;
     stats.current.smile += f.faceFound ? f.smile : 0;
     stats.current.away += f.lookingAway ? 1 : 0;
@@ -66,6 +69,7 @@ export function CheckIn({ subscribe, onDone }: Props) {
     <div className="card">
       <h2>Daily check-in <small>{left > 0 ? `${left}s` : 'done'}</small></h2>
       <p className="muted">Just talk to your pet or tap. Nothing leaves this device.</p>
+      {sawSynthetic && <p className="muted small" role="status">Practice face is on, so only your taps are saved. Your face is compared with your usual only with the real camera.</p>}
       <Scale label="Mood" value={mood} set={setMood} />
       <Scale label="Energy" value={energy} set={setEnergy} />
       <textarea placeholder="Anything on your mind? (optional)" value={note} onChange={e => setNote(e.target.value)} />

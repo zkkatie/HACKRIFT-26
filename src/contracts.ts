@@ -29,6 +29,7 @@ export interface ExpressionFrame {
   mouthWide?: number;   // 0..1 lips stretched sideways ("ee"). Optional P1 add-on.
   arms?: ArmPose;       // where your arms are, if the camera can see them. Optional P1 add-on.
   handToFace?: boolean; // a hand is touching or very near the face (from arm tracking). Optional P1 add-on.
+  synthetic?: boolean;  // made up (practice face) or replayed (demo/recorded clip), not a live face. Never saved as yours.
 }
 
 /**

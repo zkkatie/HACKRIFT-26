@@ -160,7 +160,7 @@ export function useExpressionStream() {
         blinkL: s % 4 < 0.15 ? 1 : 0, blinkR: s % 4 < 0.15 ? 1 : 0,
         gazeX: Math.sin(s * 0.5) * 0.6, headRoll: Math.sin(s * 0.3) * 0.2,
       };
-      emit({ ...f, lookingAway: isLookingAway(f, tuningRef.current) });
+      emit({ ...f, lookingAway: isLookingAway(f, tuningRef.current), synthetic: true });
     };
     raf = requestAnimationFrame(loop);
     stopRef.current = () => cancelAnimationFrame(raf);
@@ -397,7 +397,7 @@ export function useExpressionStream() {
       const f = frameAt(clip, elapsed % dur);
       if (f && (f !== previous || cycle !== previousCycle)) {
         previous = f; previousCycle = cycle;
-        emit({ ...f, t: now });
+        emit({ ...f, t: now, synthetic: true });
       }
       raf = requestAnimationFrame(tick);
     };
