@@ -70,6 +70,7 @@ const GESTURE_EMOJI: Record<Gesture, string> = {
 
 interface Props {
   frame: ExpressionFrame;
+  lastTracked?: ExpressionFrame;
   size?: number;
   color?: string;
   showPresence?: boolean;
@@ -77,30 +78,33 @@ interface Props {
   look?: PetLook | null;
 }
 
-export function PetView({ look, frame, ...rest }: Props) {
+export function PetView({ look, frame, lastTracked, ...rest }: Props) {
   const myLook = useMyLook();
-  const props = { ...rest, frame: exaggerate(frame) };
+  const heldPose = frame.t && !frame.faceFound ? lastTracked : undefined;
+  const display = heldPose ?? frame;
+  const props = { ...rest, frame: exaggerate(display) };
   const shown = look === undefined ? myLook : look;
   const g = props.frame.gesture;
   const pet = shown === null
     ? <Pet {...props} />
     : <Pet3DBoundary fallback={<Pet {...props} />}>
-        <Suspense fallback={<Pet {...props} />}><Pet3D {...props} look={shown} /></Suspense>
+        <Suspense fallback={<Pet {...props} />}><Pet3D {...props} look={shown} paused={!!heldPose} /></Suspense>
       </Pet3DBoundary>;
   return (
     <div className="pet-wrap">
       {pet}
       {/* key restarts the pop animation each time the gesture changes */}
-      {g && <span key={frame.waving ? 'wave' : g} className="gesture-bubble" aria-label={frame.waving ? 'Wave' : g}>
+      {heldPose && <span className="pill tracking-paused" role="status">Tracking paused</span>}
+      {!heldPose && g && <span key={frame.waving ? 'wave' : g} className="gesture-bubble" aria-label={frame.waving ? 'Wave' : g}>
         {g === 'Open_Palm' && frame.waving === false ? '✋' : GESTURE_EMOJI[g]}
       </span>}
     </div>
   );
 }
 
-export function TrackedPet({ source, ...props }: Omit<Props, 'frame'> & { source: ExpressionSource }) {
+export function TrackedPet({ source, ...props }: Omit<Props, 'frame' | 'lastTracked'> & { source: ExpressionSource }) {
   const frame = useExpressionFrame(source);
-  return <PetView {...props} frame={frame} />;
+  return <PetView {...props} frame={frame} lastTracked={source.getLastTracked()} />;
 }
 
 export function PetStyleToggle() {

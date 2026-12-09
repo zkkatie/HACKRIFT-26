@@ -69,13 +69,13 @@ function Mirrorpet({ onDeleted }: { onDeleted: () => void }) {
 
       <section className="cam-bar">
         <span className={`pill ${face.status}`}>camera: {face.status}</span>
-        {face.status === 'idle' && <button onClick={face.start}>Start camera</button>}
-        {face.status === 'idle' && <button onClick={face.startMock}>Use mock face</button>}
-        {(face.status === 'loading' || face.status === 'live' || face.status === 'mock' || face.status === 'replay') && <button onClick={face.stop}>Stop</button>}
+        {(face.status === 'idle' || face.status === 'error') && <button onClick={face.start}>{face.status === 'error' ? 'Restart camera' : 'Start camera'}</button>}
+        {(face.status === 'idle' || face.status === 'error') && <button onClick={() => { face.stop(); face.startMock(); }}>Use mock face</button>}
+        {face.status !== 'idle' && <button onClick={face.stop}>Stop</button>}
         {face.status === 'replay' && <span className="muted small" role="status">{showingDemo ? 'Recorded demo · sample expressions' : 'Playing a recorded clip'}</span>}
         {face.recording && <span className="rec-dot">REC</span>}
         {LIGHTING_HINT[face.lighting] && <span className="light-hint">{LIGHTING_HINT[face.lighting]}</span>}
-        {face.error && <span className="muted small">({face.error}, using mock)</span>}
+        {face.error && <span className="muted small">({face.error}{face.status === 'mock' ? ', using mock' : ''})</span>}
         {face.calibrating && <span className="muted small">Look at the screen normally for a sec...</span>}
         <PetStyleToggle />
         <SmileSoundToggle />

@@ -31,7 +31,8 @@ export function Pet({ frame: f, size = 280, color = '#8fd3c8', showPresence = tr
   return (
     <svg viewBox="0 0 200 200" width={size} height={size} role="img" aria-label="Your pet"
       style={{ opacity: away ? 0.55 : 1, transition: 'opacity .3s' }}>
-      <g transform={`translate(${shiftX} ${shiftY}) rotate(${tiltDeg} 100 110)`}>
+      <g style={{ transform: `translate(${shiftX}px, ${shiftY}px) rotate(${tiltDeg}deg)`,
+        transformOrigin: '100px 110px', transition: 'transform 90ms linear' }}>
         {/* ears */}
         <ellipse cx="55" cy="45" rx="16" ry="26" fill={color} transform="rotate(-20 55 45)" />
         <ellipse cx="145" cy="45" rx="16" ry="26" fill={color} transform="rotate(20 145 45)" />

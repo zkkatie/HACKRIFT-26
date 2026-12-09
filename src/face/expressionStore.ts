@@ -5,9 +5,11 @@ type Listener = (frame: ExpressionFrame) => void;
 
 export function createExpressionStore() {
   let current = NEUTRAL_FRAME;
+  let lastTracked: ExpressionFrame | undefined;
   const listeners = new Set<Listener>();
   return {
     getSnapshot: () => current,
+    getLastTracked: () => lastTracked,
     subscribe(listener: Listener) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -15,12 +17,14 @@ export function createExpressionStore() {
     publish(frame: ExpressionFrame) {
       if (current === frame) return;
       current = frame;
+      if (!frame.t) lastTracked = undefined;
+      else if (frame.faceFound) lastTracked = frame;
       listeners.forEach(listener => listener(frame));
     },
   };
 }
 
-export type ExpressionSource = Pick<ReturnType<typeof createExpressionStore>, 'getSnapshot' | 'subscribe'>;
+export type ExpressionSource = Pick<ReturnType<typeof createExpressionStore>, 'getSnapshot' | 'getLastTracked' | 'subscribe'>;
 
 const neutral = () => NEUTRAL_FRAME;
 const noSubscription = () => () => {};

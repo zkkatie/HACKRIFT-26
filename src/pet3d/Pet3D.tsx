@@ -11,6 +11,7 @@ import type { PetLook } from './avatarConfig';
 
 interface Props {
   frame: ExpressionFrame;
+  paused?: boolean;
   size?: number;
   color?: string;
   /** Sleepy, dimmed pet when no face is detected / user looks away. */
@@ -23,14 +24,16 @@ function build(look: PetLook | undefined, color: string | undefined): Rig {
   return look?.kind === 'avatar' ? buildAvatar(look.avatar) : buildDuck(color);
 }
 
-export default function Pet3D({ frame, size = 280, color, showPresence = true, look }: Props) {
+export default function Pet3D({ frame, paused = false, size = 280, color, showPresence = true, look }: Props) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef(frame);
   const awayRef = useRef(false);
+  const pausedRef = useRef(paused);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const [failed, setFailed] = useState(false);
 
   frameRef.current = frame;
+  pausedRef.current = paused;
   const away = showPresence && (!frame.faceFound || frame.lookingAway);
   awayRef.current = away;
   // Rebuild the character only when its look actually changes.
@@ -65,14 +68,19 @@ export default function Pet3D({ frame, size = 280, color, showPresence = true, l
     scene.add(rig.root);
 
     let raf = 0, last = performance.now();
+    let animationTime = last / 1000;
     const loop = () => {
       raf = requestAnimationFrame(loop);
       const now = performance.now();
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      animate(rig, frameRef.current, awayRef.current, now / 1000, 1 - Math.exp(-dt * 18));
+      if (!pausedRef.current) {
+        animationTime += dt;
+        animate(rig, frameRef.current, awayRef.current, animationTime, 1 - Math.exp(-dt * 18));
+      }
       renderer.render(scene, camera);
     };
+    animate(rig, frameRef.current, awayRef.current, animationTime, 1);
     raf = requestAnimationFrame(loop);
 
     return () => {

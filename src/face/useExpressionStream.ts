@@ -201,7 +201,11 @@ export function useExpressionStream() {
     };
     const fallback = (e: unknown) => {
       setError(e instanceof Error ? e.message : String(e));
-      startMock();
+      if (!frames.getLastTracked()) { startMock(); return; }
+      stopRef.current();
+      setStatus('error');
+      setEngine(null);
+      emit({ ...NEUTRAL_FRAME, t: performance.now() });
     };
     try {
       const camera = await navigator.mediaDevices.getUserMedia({
@@ -332,7 +336,7 @@ export function useExpressionStream() {
     } catch (e) {
       if (!stopped) fallback(e);
     }
-  }, [emit, startMock, calibrate]);
+  }, [frames, emit, startMock, calibrate]);
 
   const stop = useCallback(() => {
     stopRef.current(); stopRef.current = () => {};

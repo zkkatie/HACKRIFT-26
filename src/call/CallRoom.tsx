@@ -25,7 +25,8 @@ const cameraLabels: Record<StreamStatus, string> = {
 function OwnPet({ source, shared, connected }: { source: ExpressionSource; shared: ExpressionSource; connected: boolean }) {
   const sent = useExpressionFrame(shared, connected);
   const preview = useExpressionFrame(source, !sent.t);
-  return <div><Pet frame={sent.t ? sent : preview} size={160} />
+  const displayedSource = sent.t ? shared : source;
+  return <div><Pet frame={sent.t ? sent : preview} lastTracked={displayedSource.getLastTracked()} size={160} />
     <p className="muted small">{sent.t ? 'You (what they see)' : 'Your preview'}</p></div>;
 }
 
@@ -114,7 +115,12 @@ export function CallRoom({ source, cameraStatus }: Props) {
     let nextTime = 0;
     return source.subscribe(f => {
       // Keep the 30 fps budget without dropping alternate frames due to timestamp jitter.
-      if (!f.t || f.t + 3 < nextTime) return;
+      if (!f.t) {
+        if (shared.getSnapshot().t) call.current?.send({ type: 'frame', frame: { ...NEUTRAL_FRAME, t: performance.now() } });
+        shared.publish(NEUTRAL_FRAME);
+        return;
+      }
+      if (f.t + 3 < nextTime) return;
       nextTime = Math.max(nextTime + SEND_EVERY_MS, f.t + SEND_EVERY_MS - 3);
       const talk = muted ? 0 : voice.current?.mouth() ?? 0;
       const frame = { ...f, mouthOpen: Math.max(f.mouthOpen, talk) };
