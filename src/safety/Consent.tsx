@@ -13,7 +13,7 @@ export function Consent({ onAccept }: { onAccept: () => void }) {
   return (
     <div className="card consent">
       <h2>Before we start</h2>
-      <p className="muted">Mirrorpet is built so your data stays yours. Here is exactly what that means.</p>
+      <p className="muted">Alter is built so your data stays yours. Here is exactly what that means.</p>
       <ul className="promises">
         <li><strong>Your camera stays on this device.</strong> Video becomes numbers (smile, blink, head tilt) right here. The video itself is never uploaded or sent in calls.</li>
         <li><strong>Calls show your pet, not your face.</strong> The other person sees your pet's expressions. They can hear your voice when there is a direct audio connection.</li>
@@ -38,6 +38,9 @@ const FLOWS: [string, string][] = [
   ['Check-ins and notes', 'Never leave. Stored only in this browser.'],
   ['Voice notes', 'Turned into text on this device by a speech AI, then the recording is deleted. The speech model is downloaded once (from this app or Hugging Face); your voice is never uploaded.'],
   ['Calls', 'Voice travels directly between callers. The call server connects the room and can relay pet expressions and appearance. It does not relay audio.'],
+  ['Calls (encryption)', 'End-to-end encrypted. If the call goes through the server, expressions are scrambled first and the server only sees a code for the room.'],
+  ['Help chat', 'Stays on this device. Only if you tick “Smarter understanding” is your message sent to the AI services named there, to pick a topic. Nothing is saved.'],
+  ['Friends', 'Your username and avatar settings go to the call server so friends can see you’re online. Your friends list stays in this browser.'],
   ['Safety checks', 'Run on this device. Nobody is notified automatically.'],
 ];
 

@@ -2,6 +2,7 @@
 // One Durable Object ("Hub") holds every socket. It uses WebSocket Hibernation, so idle connections cost nothing.
 // Per-socket state lives in the socket's attachment (room, handle, look) so it survives hibernation.
 import { DurableObject } from 'cloudflare:workers';
+import { classify, enabledJudges } from '../server/classify.js';
 
 const MAX_PAYLOAD = 64 * 1024;
 const HANDLE = /^[a-z0-9_]{2,20}#\d{4}$/;
@@ -128,6 +129,15 @@ export default {
       return env.HUB.get(env.HUB.idFromName('global')).fetch(req);
     }
     if (url.pathname === '/api/search/status') return json({ enabled: !!env.TAVILY_API_KEY });
+    if (url.pathname === '/api/classify/status') return json({ judges: enabledJudges(env) });
+    if (url.pathname === '/api/classify' && req.method === 'POST') {
+      const body = await req.text();
+      if (body.length > 4096) return json({ error: 'too-long' }, 413);
+      let text = '';
+      try { text = String(JSON.parse(body).text ?? ''); } catch { return json({ error: 'bad-json' }, 400); }
+      if (!text.trim()) return json({ error: 'empty' }, 400);
+      return json({ votes: await classify(env, text) });
+    }
     if (url.pathname === '/api/search') return search(url, env);
     return env.ASSETS.fetch(req);
   },

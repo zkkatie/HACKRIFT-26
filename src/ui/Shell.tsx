@@ -151,7 +151,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
       {wide ? (
         <header className="tn">
           <div className="tn-in">
-            <button className="ui-brand tn-brand" onClick={() => navigate('home')}><span className="ui-logo" aria-hidden="true" />Mirrorpet</button>
+            <button className="ui-brand tn-brand" onClick={() => navigate('home')}><span className="ui-logo" aria-hidden="true" />Alter</button>
             <nav className="tn-links" aria-label="Main">
               {NAV.map(n => (
                 <button key={n.id} className={`tn-link ${screen === n.id ? 'on' : ''}`} aria-current={screen === n.id ? 'page' : undefined} onClick={() => navigate(n.id)}>{n.label}</button>
@@ -174,7 +174,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
       <div className="ui-main" key={screen}>
         {screen !== 'home' && !wide && (
           <header className="ui-top">
-            {!wide && <div className="ui-brand"><span className="ui-logo" aria-hidden="true" />Mirrorpet</div>}
+            {!wide && <div className="ui-brand"><span className="ui-logo" aria-hidden="true" />Alter</div>}
             {camera}
             <button className="ui-help" onClick={helpNow}><IconHelp />Help now</button>
           </header>
@@ -245,7 +245,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
             onRoom={room => { setCallRoom(room); navigate('call'); }} onGuide={() => navigate('guide')} />
         )}
         {screen === 'guide' && (
-          <Suspense fallback={<p className="ui-muted">Loading…</p>}><GuidePage header={header('Ask the guide')} petName={petName} onReach={() => navigate('reach')} onCrisis={l => setSafetyFlag(l)} /></Suspense>
+          <Suspense fallback={<p className="ui-muted">Loading…</p>}><GuidePage header={header('Talk it through')} petName={petName} onReach={() => navigate('reach')} onCrisis={l => setSafetyFlag(l)} onFriends={() => navigate('friends')} /></Suspense>
         )}
 
         {screen === 'me' && (
@@ -464,16 +464,16 @@ function HomePage(p: {
           <button className="ui-link" onClick={() => p.go('reach', 'talk')}>All options</button></div>
         <div className="ro-row">
           <button className="ro-card feature" onClick={() => p.go('friends', 'talk')}>
-            <span className="ro-tag">Only on Mirrorpet</span>
+            <span className="ro-tag">Only on Alter</span>
             <strong>Call a friend as your avatar</strong>
             <span>They see {p.petName}'s expressions and hear your voice. Never your face.</span>
             <span className="ro-go"><IconCall />Open friends</span>
           </button>
           <button className="ro-card guide" onClick={() => p.go('guide')}>
-            <span className="ro-tag">Sourced from NHS and WHO</span>
-            <strong>Ask the guide</strong>
-            <span>Quick, trusted tips for stress, loneliness and sleep. Every tip shows where it’s from.</span>
-            <span className="ro-go">Get a tip</span>
+            <span className="ro-tag">NHS · WHO · MOH sources</span>
+            <strong>Talk it through</strong>
+            <span>Type or say how you feel. Every tip comes from a trusted health source, and shows where it’s from.</span>
+            <span className="ro-go">Start talking</span>
           </button>
           {helplines.map(r => (
             <div key={r.id} className="ro-card">
@@ -508,7 +508,7 @@ function HomePage(p: {
         <div><IconSettings /><strong>Yours to delete</strong><span>No account, no cloud. Remove everything any time in Settings.</span></div>
       </section>
 
-      <footer className="ft">Mirrorpet · HACKRIFT'26 · Not a medical service. In an emergency call {pack.emergency.label.replace(/^Emergency: call /, '')}.</footer>
+      <footer className="ft">Alter · HACKRIFT'26 · Not a medical service. In an emergency call {pack.emergency.label.replace(/^Emergency: call /, '')}.</footer>
     </div>
   );
 }

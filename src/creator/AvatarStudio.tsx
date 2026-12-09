@@ -14,7 +14,7 @@ import { dressDrawing, headCrop, sanitizeEdits, type DrawingEdits } from './dres
 import type { ExpressionOverride } from '../drawn/rigMath';
 import {
   BLUSH, BLUSH_COLORS, BODY, BROWS, EYE_COLORS, EYES, FACE, FACIAL_HAIR, GLASSES, HAIR, HAIR_COLORS, HAT_COLORS, HATS,
-  MOUTHS, OUTFIT, OUTFIT_COLORS, PANTS_COLORS, PRESETS, SHOE_COLORS, SKIN, randomCreator, type CreatorConfig,
+  MOUTHS, OUTFIT, OUTFIT_COLORS, PANTS_COLORS, PRESETS, SHOE_COLORS, SKIN, SPECIES, randomCreator, type CreatorConfig,
 } from './creatorConfig';
 import { deleteDesign, saveDesign, saveStudio, useSavedDesigns, useStudioConfig } from './creatorStore';
 import { generateRig } from './generate';
@@ -251,7 +251,11 @@ export function AvatarStudio({ source }: { source: ExpressionSource }) {
 
           <div className="st-tabpanel" role="tabpanel">
             {activeTab === 'body' && <>{section('Body type', grid('body', BODY, FULL))}<Swatches label="Skin tone" colors={SKIN} value={(value('skin') as string) ?? ''} onPick={skin => edit({ skin })} /></>}
-            {activeTab === 'face' && <>{!showDrawing && section('Face shape', grid('face', FACE, HEAD, { hair: 'buzz' }))}{section('Facial hair', grid('facialHair', FACIAL_HAIR, HEAD))}{section('Mouth', grid('mouth', MOUTHS, HEAD))}{section('Eyebrows', grid('brows', BROWS, HEAD))}</>}
+            {activeTab === 'face' && <>{!showDrawing && section('Character', (
+              <div className="st-grid">
+                {SPECIES.map(o => <Thumb key={o.id} cfg={{ ...cfg, species: o.id }} crop={HEAD} label={o.label} on={(cfg.species ?? 'human') === o.id} onClick={() => edit({ species: o.id })} />)}
+              </div>
+            ))}{!showDrawing && section('Face shape', grid('face', FACE, HEAD, { hair: 'buzz' }))}{section('Facial hair', grid('facialHair', FACIAL_HAIR, HEAD))}{section('Mouth', grid('mouth', MOUTHS, HEAD))}{section('Eyebrows', grid('brows', BROWS, HEAD))}</>}
             {activeTab === 'eyes' && <>
               {section('Eye shape', grid('eyes', EYES, HEAD))}
               <Swatches label="Eye colour" colors={EYE_COLORS} value={(value('eyeColor') as string) ?? ''} onPick={eyeColor => edit({ eyeColor })} />

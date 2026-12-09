@@ -14,8 +14,8 @@ export default defineConfig({
     // Same-origin signalling: the browser connects to /signal, Vite forwards to the Node server.
     proxy: {
       '/signal': { target: `ws://localhost:${signalPort}`, ws: true },
-      // Trusted search for the guide (server/search.js). Topic ids only; the key stays on the server.
-      '/api/search': { target: `http://localhost:${searchPort}` },
+      // Trusted search + AI judges for the help chat (server/search.js). Keys stay on the server.
+      '/api': { target: `http://localhost:${searchPort}` },
     },
   },
 });

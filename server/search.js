@@ -3,6 +3,7 @@
 // Safety: results are restricted to an allowlist of health authorities and quoted word for word.
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
+import { classify, enabledJudges } from './classify.js';
 
 // Tiny .env reader (no extra dependency). .env is git-ignored.
 try {
@@ -58,6 +59,16 @@ createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
   if (url.pathname === '/api/search/status') return send(200, { enabled: !!KEY });
+  // Help chat: cloud AI judges (topic + risk only, never advice). See server/classify.js.
+  if (url.pathname === '/api/classify/status') return send(200, { judges: enabledJudges(process.env) });
+  if (url.pathname === '/api/classify' && req.method === 'POST') {
+    let body = '';
+    for await (const chunk of req) { body += chunk; if (body.length > 4096) return send(413, { error: 'too-long' }); }
+    let text = '';
+    try { text = String(JSON.parse(body).text ?? ''); } catch { return send(400, { error: 'bad-json' }); }
+    if (!text.trim()) return send(400, { error: 'empty' });
+    return send(200, { votes: await classify(process.env, text) });
+  }
   if (url.pathname !== '/api/search') return send(404, { error: 'not-found' });
   if (!KEY) return send(503, { error: 'not-configured' });
   const topic = url.searchParams.get('topic') ?? '';
@@ -71,4 +82,4 @@ createServer(async (req, res) => {
   } catch (e) {
     send(502, { error: 'search-failed' });
   }
-}).listen(PORT, () => console.log(`[search] trusted search on http://localhost:${PORT} (${KEY ? 'ready' : 'no TAVILY_API_KEY in .env, search off'})`));
+}).listen(PORT, () => console.log(`[search] trusted search + AI judges on http://localhost:${PORT} (search: ${KEY ? 'ready' : 'off, no TAVILY_API_KEY'}; AI judges: ${enabledJudges(process.env).join(', ') || 'none, on-device only'})`));

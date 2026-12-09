@@ -23,3 +23,17 @@ describe('avatar generator', () => {
     expect(c.skin).toMatch(/^#/);
   });
 });
+
+describe('animal villagers', () => {
+  it('horse and duck presets draw, keep their species, and older configs stay human', () => {
+    const pony = PRESETS.find(p => p.name === 'Pony')!, duck = PRESETS.find(p => p.name === 'Duckie')!;
+    expect(sanitizeCreator(pony)?.species).toBe('horse');
+    expect(sanitizeCreator(duck)?.species).toBe('duck');
+    expect(sanitizeCreator({ ...pony, species: 'dragon' })?.species).toBeUndefined();
+    const h = generateRig(pony), d = generateRig(duck);
+    expect(h.parts.hairBack).toBeDefined(); // mane and tail
+    expect(d.parts.body!.url).toContain('f29a3a'); // the beak
+    for (const r of [h, d]) for (const k of ['lEyeWhite', 'lPupil', 'rPupil', 'smile', 'frown', 'lHand', 'rHand'] as const) expect(r.parts[k]).toBeDefined();
+    expect(d.extras.length).toBe(0); // no beard on a duck
+  });
+});

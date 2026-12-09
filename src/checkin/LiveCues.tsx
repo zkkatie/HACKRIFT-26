@@ -8,18 +8,19 @@ import { BlinkTracker } from '../face/blinks';
 const HEAD_DOWN = -0.2;
 const GOAL_S = 20; // seconds of visible face that make a good reading
 
-interface Live { seen: boolean; seenS: number; smile: number; lookingPct: number; movement: number; head: 'up' | 'level' | 'down'; blinks: number; frames: number }
-const EMPTY: Live = { seen: false, seenS: 0, smile: 0, lookingPct: 0, movement: 0, head: 'level', blinks: 0, frames: 0 };
+interface Live { practice: boolean; seen: boolean; seenS: number; smile: number; lookingPct: number; movement: number; head: 'up' | 'level' | 'down'; blinks: number; frames: number }
+const EMPTY: Live = { practice: false, seen: false, seenS: 0, smile: 0, lookingPct: 0, movement: 0, head: 'level', blinks: 0, frames: 0 };
 
 export function LiveCues({ subscribe, cameraOn, onCamera, petName }: {
   subscribe: (l: (f: ExpressionFrame) => void) => () => void; cameraOn: boolean; onCamera: () => void; petName: string;
 }) {
-  const acc = useRef({ ...EMPTY, lastSeen: 0, lastT: 0, looking: 0, smileE: 0, moveE: 0, pitch: 0, prev: null as ExpressionFrame | null, blink: new BlinkTracker() });
+  const acc = useRef({ ...EMPTY, lastSynthetic: 0, lastSeen: 0, lastT: 0, looking: 0, smileE: 0, moveE: 0, pitch: 0, prev: null as ExpressionFrame | null, blink: new BlinkTracker() });
   const [live, setLive] = useState<Live>(EMPTY);
 
   useEffect(() => subscribe(f => {
     const a = acc.current;
     if (!f.t) return;
+    if (f.synthetic) a.lastSynthetic = performance.now();
     if (a.blink.update(f)) a.blinks++;
     if (!f.faceFound) { a.prev = null; return; }
     if (a.lastT && f.t - a.lastT <= 200) a.seenS += (f.t - a.lastT) / 1000;
@@ -38,6 +39,7 @@ export function LiveCues({ subscribe, cameraOn, onCamera, petName }: {
     const id = setInterval(() => {
       const a = acc.current;
       setLive({
+        practice: performance.now() - a.lastSynthetic < 1500,
         seen: performance.now() - a.lastSeen < 1200, seenS: a.seenS, smile: a.smileE,
         lookingPct: a.frames ? a.looking / a.frames : 0, movement: a.moveE,
         head: a.pitch < HEAD_DOWN ? 'down' : a.pitch > 0.2 ? 'up' : 'level', blinks: a.blinks, frames: a.frames,
@@ -75,6 +77,7 @@ export function LiveCues({ subscribe, cameraOn, onCamera, petName }: {
           <li><span>Blinks</span><i className="lc-pill">{live.blinks}</i><em /></li>
         </ul>
       )}
+      {live.practice && <p className="lc-practice">Practice face: shown here so you can see how it works, but only your taps are saved.</p>}
       <p className="lc-foot">Worked out on this device, as numbers. No video is saved or sent. Only compared with your own usual, never with anyone else.</p>
     </section>
   );

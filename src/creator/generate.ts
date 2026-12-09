@@ -5,6 +5,7 @@ import type { DrawnLayer, DrawnRig } from '../drawn/types';
 import { fillMissing } from '../drawn/fillMissing';
 import { svgLayer as L } from '../drawn/svgLayer';
 import type { CreatorConfig } from './creatorConfig';
+import { generateAnimal } from './animals';
 
 const HX = 500, HY = 330;
 // Chibi heads: wide and round. [half-width, half-height]
@@ -43,6 +44,8 @@ const arc = (cx: number, cy: number, rx: number, ry: number, from: number, to: n
   Array.from({ length: n }, (_, i) => { const a = from + ((to - from) * i) / (n - 1); return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]; });
 
 export function generateRig(c: CreatorConfig): DrawnRig {
+  const animal = generateAnimal(c); // horse and duck villagers have their own sticker-style drawing
+  if (animal) return animal;
   const [rx, ry] = FACE[c.face];
   const [bw, belly] = BODY[c.body];
   const skin = c.skin, skinD = dark(skin, 0.16), skinL = light(skin, 0.2);

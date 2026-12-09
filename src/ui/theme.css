@@ -866,3 +866,25 @@
 @keyframes pet-spin { 0% { transform: none; } 100% { transform: rotateY(360deg); } }
 @keyframes pet-giggle { 0%, 100% { transform: none; } 20%, 60% { transform: rotate(-4deg) scale(1.02); } 40%, 80% { transform: rotate(4deg) scale(1.02); } }
 @keyframes pet-pop { 0%, 100% { transform: none; } 25% { transform: scale(1.07); } 45% { transform: scale(.98); } 60% { transform: scale(1.02); } }
+
+/* Help chat extras */
+.gd-how { margin-top: 12px; font-size: 15px; color: var(--ink-2); }
+.gd-how summary { cursor: pointer; font-weight: 700; color: var(--primary); list-style: none; }
+.gd-how summary::-webkit-details-marker { display: none; }
+.gd-how summary::before { content: '▸ '; }
+.gd-how[open] summary::before { content: '▾ '; }
+.gd-how ul { list-style: none; margin: 8px 0 6px; padding: 0; display: grid; gap: 6px; }
+.gd-how li { padding: 6px 10px; border-radius: 10px; background: #f3f6fb; }
+.gd-how li.ok { background: #e3f2e8; }
+.gd-how li.warn { background: var(--peach); }
+.gd-how li.bad { background: #f6d9d3; }
+.gd-how li.off { opacity: .6; }
+.gd-how p { margin: 4px 0 0; }
+.gd-tag { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--blue-50, #e9f1fa); color: #2f5d90; }
+.gd-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.gd-tools { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.gd-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; }
+.gd-typing { letter-spacing: .3em; color: var(--ink-2); animation: gd-dots 1s ease-in-out infinite; }
+@keyframes gd-dots { 50% { opacity: .35; } }
+.gd-voice { font-size: 14px; }
+.lc-practice { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--peach); font-size: 15px; }

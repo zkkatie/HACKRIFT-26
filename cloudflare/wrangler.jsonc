@@ -3,6 +3,7 @@
 //   npm run cf:dev      try it locally (http://localhost:8787)
 //   npm run cf:deploy   publish (first time: npx wrangler login)
 //   npx wrangler secret put TAVILY_API_KEY -c cloudflare/wrangler.jsonc   (optional, for trusted search)
+//   Optional AI judges for the help chat, any of: ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, GROQ_API_KEY (same command)
 {
   "name": "mirrorpet",
   "main": "worker.js",

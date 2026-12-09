@@ -33,7 +33,7 @@ async function file(path) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://x');
   if (url.pathname === '/healthz') { res.end('ok'); return; }
-  if (url.pathname.startsWith('/api/search')) {
+  if (url.pathname.startsWith('/api/')) {
     const up = request({ host: '127.0.0.1', port: SEARCH, path: req.url, method: req.method, headers: req.headers }, r => { res.writeHead(r.statusCode ?? 502, r.headers); r.pipe(res); });
     up.on('error', () => { res.writeHead(502); res.end(); });
     req.pipe(up);

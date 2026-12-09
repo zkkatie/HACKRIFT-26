@@ -19,7 +19,7 @@ export function Face({ creator, size = 56, seed = '' }: { creator: CreatorConfig
 }
 
 const ADD_MSG: Record<AddResult, string> = {
-  added: 'Added. They will show as online when they open Mirrorpet.',
+  added: 'Added. They will show as online when they open Alter.',
   invalid: 'That doesn’t look like a code. It should be a name, then #, then 4 digits, like mei#4821.',
   self: 'That’s your own code. Share it with a friend instead.',
   exists: 'They’re already on your list.',
@@ -55,7 +55,7 @@ export function FriendsPage({ header, me, presence, onRoom, onGuide }: {
   const handle = profile ? handleOf(profile) : '';
   const copy = async () => {
     const link = `${location.origin}${location.pathname}?add=${encodeURIComponent(handle)}`;
-    try { await navigator.clipboard.writeText(`Add me on Mirrorpet: ${handle}  ${link}`); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ }
+    try { await navigator.clipboard.writeText(`Add me on Alter: ${handle}  ${link}`); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked */ }
   };
   const linkLabel = { off: 'Not connected', connecting: 'Connecting…', online: 'Online', offline: 'Can’t reach the call server' }[presence.link];
   const sorted = [...friends].sort((a, b) => Number(presence.online.has(b.handle)) - Number(presence.online.has(a.handle)) || a.nickname.localeCompare(b.nickname));
@@ -176,7 +176,7 @@ export function FriendsPage({ header, me, presence, onRoom, onGuide }: {
       </section>
 
       <button className="fr-guide-cta" onClick={onGuide}>
-        <span><strong>Not ready to talk to someone?</strong> Ask the guide for a tip from trusted health sources.</span>
+        <span><strong>Not ready to talk to someone?</strong> Talk it through with your pet. Every tip comes from trusted health sources.</span>
         <span aria-hidden="true">→</span>
       </button>
     </div>

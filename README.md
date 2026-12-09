@@ -1,4 +1,4 @@
-# HACKRIFT-26 — Mirrorpet (working name)
+# HACKRIFT-26 — Alter (formerly Mirrorpet)
 
 7–11 December Hackathon by SIT · Theme: **AI + Code for Good**
 
@@ -24,7 +24,38 @@ npm test             # unit tests (baseline + crisis filter)
 - **3D pet:** the "Pet: 3D / 2D" button switches between the 3D duck (`src/pet3d/`) and the 2D pet (`src/pet/`). Same props, so either works on every screen.
 - **Offline-safe:** the face model is in `public/mediapipe`, and `npm install` copies the wasm there. No CDN needed at the venue.
 
-## AI in Mirrorpet (all on the device, nothing uploaded)
+## For judges: try Alter in 2 minutes
+
+1. **Check in.** *Settings → Live demo* loads two steady weeks, then opens the 30-second check-in. Turn the camera on,
+   keep a flat face, look down a little and tap mood 2. The panel shows what the camera notices, live (on the device).
+2. **See today vs your usual.** Save. Alter explains what changed in plain words ("looking away a lot more than usual")
+   and, on an unusual day, offers to call a friend, a counsellor, or get a calming tip.
+3. **Call a friend as your pet.** *Friends* → pick a username on two devices → add each other → **Call**. The other
+   phone rings; answer it. They see your pet's expressions and hear your voice, never your face. The lock badge shows
+   the call is end-to-end encrypted (read from the live connection).
+4. **Talk it through.** *Friends → Talk it through* (or *Home → Reach out*). Type or tap the mic (Whisper, on-device).
+   Answers come only from checked NHS, WHO and Singapore MOH pages, with the source. "How I checked this" shows every
+   judge's vote. Anything that sounds like a crisis goes straight to SOS 1767 / mindline 1771.
+
+No camera? *Settings → Preview a result* shows the result screen, and *Practice face* animates the pet.
+
+### Help chat: safety-first consensus (like an AI ensemble, but it never writes advice)
+
+- **On-device judges (always):** crisis filter (English + Chinese), keyword matcher, BM25 search ranker.
+- **Cloud judges (optional, off by default):** any of Claude, GPT, Gemini, Llama (Groq). Add keys to `.env`
+  (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`); the user must tick "Smarter
+  understanding" before their message is sent anywhere. Models only vote for a card id and a risk level.
+- **Rules:** any judge seeing a crisis → people, immediately. Otherwise a card needs a clear majority; a split means
+  "I'd rather not guess" plus the top options and a person. Code: `src/guide/consensus.ts`, `server/classify.js`.
+
+### Deploy (one https link for judges)
+
+```bash
+npx wrangler@4 login && npm run cf:deploy        # Cloudflare Workers + Durable Objects (free plan)
+# or: npm run build && npm run serve, then: cloudflared tunnel --url http://localhost:8080
+```
+
+## AI in Alter (on the device by default)
 
 | What | Model | Where |
 |---|---|---|
@@ -83,3 +114,5 @@ docs/
 2. Check-ins live in localStorage only. **Privacy → Delete all my data** wipes them.
 3. The crisis filter is deterministic and local, and it runs before any AI.
 4. Nobody is alerted automatically. Safety routing only shows options; the user chooses.
+5. The help chat only shows checked, sourced cards. Cloud AI is opt-in per message session and only votes on a topic.
+6. Calls are end-to-end encrypted (WebRTC DTLS-SRTP); the relay fallback is AES-256-GCM sealed and the server only sees a hash of the room.

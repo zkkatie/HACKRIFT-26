@@ -11,6 +11,8 @@ export type Outfit = 'tee' | 'stripes' | 'hoodie' | 'cardigan' | 'collar';
 export type Glasses = 'none' | 'round' | 'square' | 'goggles';
 export type FacialHair = 'none' | 'stubble' | 'mustache' | 'goatee' | 'beard';
 export type Hat = 'none' | 'beanie' | 'cap';
+/** Person, or an Animal Crossing-style animal villager. */
+export type Species = 'human' | 'horse' | 'duck';
 
 export interface CreatorConfig {
   name: string;
@@ -22,6 +24,8 @@ export interface CreatorConfig {
   outfit: Outfit; outfitColor: string; pantsColor: string; shoeColor: string;
   glasses: Glasses; hat: Hat; hatColor: string;
   facialHair: FacialHair;
+  /** Missing means 'human' (older saved avatars). */
+  species?: Species;
 }
 
 type Opt<T extends string> = { id: T; label: string };
@@ -39,6 +43,7 @@ export const BLUSH: Opt<BlushStyle>[] = [{ id: 'none', label: 'None' }, { id: 's
 export const OUTFIT: Opt<Outfit>[] = [{ id: 'tee', label: 'T-shirt' }, { id: 'stripes', label: 'Stripes' }, { id: 'hoodie', label: 'Hoodie' }, { id: 'cardigan', label: 'Cardigan' }, { id: 'collar', label: 'Collar' }];
 export const GLASSES: Opt<Glasses>[] = [{ id: 'none', label: 'None' }, { id: 'round', label: 'Round' }, { id: 'square', label: 'Square' }, { id: 'goggles', label: 'Goggles' }];
 export const FACIAL_HAIR: Opt<FacialHair>[] = [{ id: 'none', label: 'None' }, { id: 'stubble', label: 'Stubble' }, { id: 'mustache', label: 'Moustache' }, { id: 'goatee', label: 'Goatee' }, { id: 'beard', label: 'Beard' }];
+export const SPECIES: Opt<Species>[] = [{ id: 'human', label: 'Person' }, { id: 'horse', label: 'Horse' }, { id: 'duck', label: 'Duck' }];
 export const HATS: Opt<Hat>[] = [{ id: 'none', label: 'None' }, { id: 'beanie', label: 'Beanie' }, { id: 'cap', label: 'Cap' }];
 
 export const SKIN = ['#fde3cf', '#f6d1b4', '#eab994', '#d9a27a', '#c08458', '#9c6640', '#7a4b2c', '#5a3520'];
@@ -67,6 +72,11 @@ export const PRESETS: CreatorConfig[] = [
   { ...DEFAULT_CREATOR, name: 'Grandma Mei', face: 'oval', skin: SKIN[1], eyes: 'sleepy', hair: 'bun', hairColor: HAIR_COLORS[7], glasses: 'round', outfit: 'cardigan', outfitColor: OUTFIT_COLORS[4], blush: 'round', body: 'round' },
   { ...DEFAULT_CREATOR, name: 'Uncle Raj', face: 'square', skin: SKIN[5], eyes: 'almond', hair: 'sidepart', hairColor: HAIR_COLORS[6], brows: 'thick', glasses: 'square', outfit: 'collar', outfitColor: OUTFIT_COLORS[5], blush: 'none', body: 'broad', mouth: 'wide' },
   { ...DEFAULT_CREATOR, name: 'Ari', face: 'heart', skin: SKIN[3], eyes: 'sparkle', lashes: true, hair: 'ponytail', hairColor: HAIR_COLORS[0], outfit: 'hoodie', outfitColor: OUTFIT_COLORS[1], blush: 'lines', blushColor: BLUSH_COLORS[1], body: 'slim', pantsColor: '#3d4a5c' },
+  // Animal villagers, chibi and round like Animal Crossing (original designs).
+  { ...DEFAULT_CREATOR, name: 'Pony', species: 'horse', face: 'oval', skin: '#c98a55', eyes: 'dot', hair: 'short', hairColor: '#5a3520', brows: 'soft', blush: 'soft', blushColor: '#ffb08a',
+    outfit: 'hoodie', outfitColor: '#a9cbee', pantsColor: '#4b6584', shoeColor: '#3d2a1f', body: 'average', mouth: 'small' },
+  { ...DEFAULT_CREATOR, name: 'Duckie', species: 'duck', face: 'round', skin: '#ffe07a', eyes: 'dot', hair: 'short', hairColor: '#ffe07a', brows: 'soft', blush: 'round', blushColor: '#ff9eb0',
+    outfit: 'tee', outfitColor: '#9fc6e7', pantsColor: '#4b6584', shoeColor: '#f29a3a', body: 'round', mouth: 'small' },
   { ...DEFAULT_CREATOR, name: 'Kofi', face: 'round', skin: SKIN[6], eyes: 'round', hair: 'afro', hairColor: HAIR_COLORS[0], outfit: 'stripes', outfitColor: '#2f3542', blush: 'soft', blushColor: BLUSH_COLORS[2], body: 'average', mouth: 'wide', shoeColor: '#e86f5b' },
 ];
 
@@ -100,5 +110,6 @@ export function sanitizeCreator(x: unknown): CreatorConfig | null {
     pantsColor: hex(c.pantsColor, d.pantsColor), shoeColor: hex(c.shoeColor, d.shoeColor),
     glasses: one(c.glasses, GLASSES, d.glasses), hat: one(c.hat, HATS, d.hat), hatColor: hex(c.hatColor, d.hatColor),
     facialHair: one(c.facialHair, FACIAL_HAIR, d.facialHair),
+    ...(c.species === 'horse' || c.species === 'duck' ? { species: c.species } : {}),
   };
 }

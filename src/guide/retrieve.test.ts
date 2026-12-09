@@ -6,8 +6,8 @@ describe('guide retrieval', () => {
   it.each([
     ['I feel so lonely lately', 'lonely'],
     ["I can't sleep at night", 'sleep'],
-    ['my heart is racing and I feel panic', 'breathing'],
-    ['exams are stressing me out', 'stress'],
+    ['my heart is racing and I feel panic', 'panic'],
+    ['exams are stressing me out', 'exams'],
     ['I want to talk to someone', 'reach-out'],
     ["I'm such a failure", 'be-kind'],
   ])('"%s" → %s', (text, id) => {
@@ -17,7 +17,7 @@ describe('guide retrieval', () => {
     expect(retrieve('what is the capital of France')).toBeNull();
   });
   it('every card cites a real https source', () => {
-    for (const c of LIBRARY) expect(c.source.url).toMatch(/^https:\/\/(www\.)?(nhs\.uk|who\.int)\//);
+    for (const c of LIBRARY) expect(c.source.url).toMatch(/^https:\/\/(www\.)?(nhs\.uk|who\.int|moh\.gov\.sg)\//);
   });
 });
 
