@@ -2,6 +2,7 @@
 // If the P2P data channel isn't open (bad wifi / firewall), frames go through the signalling server instead.
 import type { CallMessage } from '../contracts';
 import { readCallMessage, type ValidatedCallMessage } from './messages';
+import { mediaSecurity, open, relayKey, roomId, seal, signallingSecurity, type CallSecurity } from './callCrypto';
 
 export type CallState = 'idle' | 'waiting' | 'connecting' | 'p2p' | 'relay' | 'ended' | 'error';
 
@@ -42,6 +43,8 @@ export function startPetCall(o: Options) {
   let micNote: string | undefined;
   let relayTimer: ReturnType<typeof setTimeout> | undefined;
   let state: CallState = 'idle';
+  // Relay messages are sealed with a key from the room code; the server only sees a hash of the room.
+  let key: CryptoKey | null = null;
   const isCurrent = (peer: RTCPeerConnection) => pc === peer;
   const set = (s: CallState, d?: string) => {
     state = s;
@@ -117,7 +120,10 @@ export function startPetCall(o: Options) {
     return peer;
   };
 
-  ws.onopen = () => wsSend({ type: 'join', room: o.room });
+  ws.onopen = async () => {
+    try { key = await relayKey(o.room); wsSend({ type: 'join', room: await roomId(o.room) }); }
+    catch { key = null; wsSend({ type: 'join', room: o.room }); }
+  };
   ws.onerror = () => {
     if (closed) return;
     close();
@@ -170,7 +176,11 @@ export function startPetCall(o: Options) {
           }
           break;
         }
-        case 'relay': deliver(msg.msg); break;
+        case 'relay':
+          // With a key, accept only sealed messages (no silent downgrade to plain text).
+          if (key) { if (msg.msg?.sealed) deliver(await open(key, msg.msg.sealed)); }
+          else deliver(msg.msg);
+          break;
         case 'peer-left': resetPeer(); set('waiting', 'Other person left'); break;
       }
     } catch (error) {
@@ -190,7 +200,15 @@ export function startPetCall(o: Options) {
         dc.send(JSON.stringify(checked));
         return true;
       }
-      return ws.bufferedAmount < MAX_SIGNAL_BYTES && wsSend({ type: 'relay', msg: checked });
+      if (ws.bufferedAmount >= MAX_SIGNAL_BYTES) return false;
+      if (!key) return wsSend({ type: 'relay', msg: checked });
+      const k = key;
+      seal(k, checked).then(sealed => { if (!closed && key === k) wsSend({ type: 'relay', msg: { sealed } }); }).catch(() => {});
+      return true;
+    },
+    /** What is encrypted right now, read from the live connection. */
+    async security(): Promise<CallSecurity> {
+      return { media: await mediaSecurity(pc), relay: key ? 'aes-gcm' : 'plain', signalling: signallingSecurity() };
     },
     setMuted(value: boolean) {
       muted = value;

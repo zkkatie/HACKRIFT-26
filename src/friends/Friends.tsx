@@ -5,7 +5,7 @@ import { generateRig } from '../creator/generate';
 import { PRESETS, type CreatorConfig } from '../creator/creatorConfig';
 import { NEUTRAL_FRAME } from '../contracts';
 import { IconCall } from '../ui/icons';
-import { addFriend, handleOf, removeFriend, setProfileName, useFriends, useProfile, type AddResult } from './friendsStore';
+import { addFriend, cleanRoom, handleOf, removeFriend, roomCode, setProfileName, useFriends, useProfile, type AddResult } from './friendsStore';
 import type { PresenceApi } from './usePresence';
 
 const STILL = { ...NEUTRAL_FRAME, faceFound: true, smile: 0.45 };
@@ -25,8 +25,8 @@ const ADD_MSG: Record<AddResult, string> = {
   exists: 'They’re already on your list.',
 };
 
-export function FriendsPage({ header, me, presence, onRoomCode, onGuide }: {
-  header: ReactNode; me: CreatorConfig; presence: PresenceApi; onRoomCode: () => void; onGuide: () => void;
+export function FriendsPage({ header, me, presence, onRoom, onGuide }: {
+  header: ReactNode; me: CreatorConfig; presence: PresenceApi; onRoom: (room: string) => void; onGuide: () => void;
 }) {
   const profile = useProfile();
   const friends = useFriends();
@@ -37,6 +37,10 @@ export function FriendsPage({ header, me, presence, onRoomCode, onGuide }: {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [made, setMade] = useState<string | null>(null);
+  const [joinCode, setJoinCode] = useState('');
+  const [roomCopied, setRoomCopied] = useState(false);
+  const copyRoom = async () => { if (!made) return; try { await navigator.clipboard.writeText(made); setRoomCopied(true); setTimeout(() => setRoomCopied(false), 2000); } catch { /* clipboard blocked */ } };
 
   const saveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,6 +91,10 @@ export function FriendsPage({ header, me, presence, onRoomCode, onGuide }: {
         </section>
       )}
 
+      {profile && presence.link === 'offline' && (
+        <p className="fr-msg bad" role="status">Can’t reach the friends server, so nobody shows as online. Start it with <code>npm run dev</code> (or <code>npm run serve</code>). Your friends must use the same server address as you.</p>
+      )}
+
       <form className="set-group fr-card" onSubmit={add}>
         <h2>Add a friend</h2>
         <div className="fr-row">
@@ -104,7 +112,6 @@ export function FriendsPage({ header, me, presence, onRoomCode, onGuide }: {
       <section className="set-group fr-card">
         <div className="fr-list-head">
           <h2>Friends <span className="fr-count">{presence.online.size} online</span></h2>
-          <button className="ui-chip" onClick={onRoomCode}>Join with a room code</button>
         </div>
         {sorted.length === 0 ? (
           <div className="fr-empty">
@@ -139,6 +146,33 @@ export function FriendsPage({ header, me, presence, onRoomCode, onGuide }: {
             })}
           </ul>
         )}
+      </section>
+
+      <section className="set-group fr-card">
+        <h2>Call with a room code</h2>
+        <p className="fr-note">For someone who isn’t on your list yet, like a counsellor. Share the code, and whoever joins it talks to your avatar.</p>
+        <div className="fr-rooms">
+          <div className="fr-room">
+            <strong>Create a room</strong>
+            {made ? (
+              <>
+                <span className="fr-code" aria-live="polite">{made}</span>
+                <div className="fr-actions">
+                  <button className="ui-btn ghost" onClick={copyRoom}>{roomCopied ? 'Copied' : 'Copy code'}</button>
+                  <button className="ui-btn primary" onClick={() => onRoom(made)}><IconCall />Start</button>
+                </div>
+              </>
+            ) : (
+              <button className="ui-btn primary" onClick={() => setMade(roomCode())}>New room code</button>
+            )}
+          </div>
+          <form className="fr-room" onSubmit={e => { e.preventDefault(); const r = cleanRoom(joinCode); if (r) onRoom(r); }}>
+            <label className="fr-field"><span>Join a room</span>
+              <input value={joinCode} onChange={e => setJoinCode(e.target.value)} placeholder="mochi-4821" autoCapitalize="none" spellCheck={false} />
+            </label>
+            <button className="ui-btn primary" disabled={!cleanRoom(joinCode)}>Join</button>
+          </form>
+        </div>
       </section>
 
       <button className="fr-guide-cta" onClick={onGuide}>

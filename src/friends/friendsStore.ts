@@ -69,3 +69,8 @@ export function clearFriendsCache() { profile = undefined; friends = undefined; 
 
 /** A private room name both friends can derive. Unguessable enough for a demo. */
 export const friendRoom = () => `f-${Math.random().toString(36).slice(2, 10)}`;
+
+const WORDS = ['sunny', 'mochi', 'kopi', 'pandan', 'orchid', 'mango', 'otter', 'merlion', 'durian', 'lantern', 'breeze', 'pebble'];
+/** A short code people can read out loud, like "mochi-4821". */
+export const roomCode = () => `${WORDS[Math.floor(Math.random() * WORDS.length)]}-${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`;
+export const cleanRoom = (raw: string) => raw.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').slice(0, 40);

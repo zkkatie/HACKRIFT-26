@@ -213,7 +213,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
         {screen === 'reach' && <div className="ui-stack">{header('Reach out')}<ReachOut level={level} onCallAsPet={() => navigate('friends')} onSafe={() => setSafetyFlag('ok')} /></div>}
         {screen === 'friends' && (
           <FriendsPage header={header('Friends')} me={studio} presence={presence}
-            onRoomCode={() => { setCallRoom(null); navigate('call'); }} onGuide={() => navigate('guide')} />
+            onRoom={room => { setCallRoom(room); navigate('call'); }} onGuide={() => navigate('guide')} />
         )}
         {screen === 'guide' && (
           <GuidePage header={header('Ask the guide')} petName={petName} onReach={() => navigate('reach')} onCrisis={l => setSafetyFlag(l)} />

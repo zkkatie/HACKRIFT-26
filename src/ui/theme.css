@@ -195,7 +195,7 @@
 .drawn-names code { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; font-size: 14px; }
 
 /* ---------- teammates' components, restyled in place (their markup is unchanged) ---------- */
-.ui button:not([class^="ui-"]):not([class^="st-"]):not([class^="hm-"]):not([class^="ag"]):not([class^="tn-"]):not([class^="ro-"]):not([class^="tc"]):not([class^="fb"]):not([class^="fr-"]):not([class^="gd-"]):not(.primary):not(.danger):not(.quiet):not(.ce-swatch) {
+.ui button:not([class^="ui-"]):not([class^="st-"]):not([class^="hm-"]):not([class^="ag"]):not([class^="tn-"]):not([class^="ro-"]):not([class^="tc"]):not([class^="fb"]):not([class^="fr-"]):not([class^="gd-"]):not([class^="sec-"]):not(.primary):not(.danger):not(.quiet):not(.ce-swatch) {
   min-height: 48px; padding: 0 18px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface);
   color: var(--ink); font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; }
 .ui button.on:not([class^="ui-"]):not([class^="st-"]):not([class^="hm-"]):not([class^="ag"]):not([class^="tn-"]):not([class^="fb"]) { background: var(--primary); border-color: var(--primary); color: #fff; }
@@ -738,3 +738,18 @@
 @media (max-width: 1023px) { .gd-ask { bottom: calc(84px + env(safe-area-inset-bottom)); } }
 .ring-actions .ui-btn { white-space: nowrap; }
 .gd-thread > div:last-child { scroll-margin-bottom: 140px; }
+.fr-rooms { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.fr-room { display: grid; gap: 10px; align-content: start; justify-items: start; padding: 16px; border-radius: 18px; background: var(--cream); }
+.fr-room strong { font-size: 15px; color: var(--ink-2); font-weight: 600; }
+.fr-room .fr-field { width: 100%; }
+.fr-code { font-family: var(--display); font-size: 28px; font-weight: 600; letter-spacing: .02em; }
+.fr-msg code { font-size: 15px; background: rgba(255,255,255,.6); padding: 1px 6px; border-radius: 6px; }
+
+/* Call encryption badge */
+.sec-badge { position: relative; display: inline-flex; }
+.ui .sec-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--line);
+  background: var(--surface); color: var(--ink-2); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.sec-badge.ok .sec-btn { background: #e3f2e8; border-color: #b9dcc5; color: #2f6b49; }
+.sec-badge.warn .sec-btn { background: var(--peach); border-color: #f0c7ad; color: #8a4b2a; }
+.sec-detail { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: min(360px, 80vw); display: grid; gap: 8px; padding: 14px 16px;
+  border-radius: 16px; background: var(--surface); box-shadow: 0 12px 32px rgba(28, 40, 56, .18); font-size: 14px; line-height: 1.45; color: var(--ink); }

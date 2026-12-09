@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "concurrently -n web,signal,search -c cyan,magenta,yellow \"vite --host\" \"node server/signal.js\" \"node server/search.js\"",
     "search": "node server/search.js",
+    "serve": "node server/serve.js",
+    "cf:dev": "npm run build && npx wrangler@4 dev -c cloudflare/wrangler.jsonc",
+    "cf:deploy": "npm run build && npx wrangler@4 deploy -c cloudflare/wrangler.jsonc",
     "web": "vite --host",
     "signal": "node server/signal.js",
     "build": "tsc -b && vite build",

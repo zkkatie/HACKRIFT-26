@@ -7,6 +7,8 @@ import { startPetCall, type CallState } from './petCall';
 import { TrackedCues } from '../face/CuePanel';
 import { createExpressionStore, useExpressionFrame, type ExpressionSource } from '../face/expressionStore';
 import type { StreamStatus } from '../face/useExpressionStream';
+import { micHelp } from './micHelp';
+import { SecurityBadge } from './SecurityBadge';
 import {
   createVoice, loadNoiseFilter, loadVoicePreset, saveNoiseFilter, saveVoicePreset, startVoiceTest, MAX_TEST_SECONDS, VOICE_PRESETS, type VoiceHandle, type VoicePreset,
 } from '../voice/voiceDisguise';
@@ -49,6 +51,7 @@ export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props)
   const myLook = useMyLook();
   const [muted, setMuted] = useState(false);
   const call = useRef<ReturnType<typeof startPetCall> | null>(null);
+  const [readSecurity] = useState(() => () => call.current?.security());
   const audio = useRef<HTMLAudioElement>(null);
   // Voice disguise + lip-sync (P1 add-on). The mic is changed on this device before it is sent.
   const [preset, setPreset] = useState<VoicePreset>(loadVoicePreset);
@@ -96,7 +99,11 @@ export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props)
           setCallMic('Ready');
           return { stream: v.stream, stop: () => { v.stop(); if (voice.current === v) voice.current = null; } };
         } catch (error) {
-          if (!signal.aborted) setCallMic('Unavailable');
+          if (!signal.aborted) {
+            setCallMic('Unavailable');
+            // Say why, and how to fix it (blocked, busy, no mic, or not a secure page).
+            if (!(error instanceof Error && error.message === 'Voice disguise unavailable')) setVoiceNote(micHelp(error));
+          }
           throw error;
         }
       },
@@ -200,8 +207,8 @@ export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props)
       }, () => { finishTest(); }, request.signal);
       if (request.signal.aborted) test.cancel();
       else testRef.current = test;
-    } catch {
-      if (!request.signal.aborted) { setVoiceNote('Could not use the microphone.'); setTesting(''); setMicCheck('Unavailable'); }
+    } catch (error) {
+      if (!request.signal.aborted) { setVoiceNote(micHelp(error)); setTesting(''); setMicCheck('Unavailable'); }
     }
   };
   useEffect(() => () => { testRequest.current?.abort(); testRef.current?.cancel(); }, []);
@@ -239,6 +246,7 @@ export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props)
       ) : (
         <div className="row">
           <span className={`pill ${state}`}>{state}</span>{detail && <span className="muted small">{detail}</span>}
+          {(state === 'p2p' || state === 'relay') && <SecurityBadge read={readSecurity} state={state} />}
           <button onClick={() => { setMuted(!muted); call.current?.setMuted(!muted); }}>{muted ? 'Unmute' : 'Mute'}</button>
           <button className="danger" onClick={() => {
             cancelRetry(); retries.current = 0;
