@@ -22,19 +22,21 @@ Scaffold works end to end. Each person owns a folder; search `TODO(P#)` for your
 
 ## P2: Pet + UI (`src/pet/`, `App.tsx`, `styles.css`)
 - [ ] Real pet art (keep `Pet` props: `frame`, `size`, `color`)
-- [ ] Idle animations (breathing, sleepy when away), mood colour from `TrendResult`
-- [ ] Look and feel for every screen; mobile layout
+- [x] Idle animations: breathing, sleepy when away, dozes off with Zzz after 8 s out of view
+- [ ] Mood colour from `TrendResult`
+- [ ] Look and feel for every screen
+- [x] Mobile layout: one swipeable nav row, Help now always on screen
 - Extra: assemble the final deck
 
 ## P3: Check-in + baseline (`src/checkin/`)
 - [ ] Voice check-in (Web Speech API → note, still through `checkText`)
 - [ ] Tune `composite()` weights and thresholds; keep reasons human-readable
-- [ ] Nicer timeline chart; mark the "dip" days
+- [x] Nicer timeline chart: shaded usual range, dip days marked, last 3 days outlined
 - Extra: research + verified stats (see PITCH_NOTES.md)
 
 ## P4: Call as pet (`src/call/`, `server/signal.js`)
 - [ ] Test across 2 laptops on venue wifi **on day 1**; the relay fallback must kick in cleanly
-- [ ] Reconnect on peer-left / refresh; show "they're here" presence
+- [x] Reconnect: rejoins by itself if the call server drops (2, 4, 8 s...); peer leaving/rejoining already handled
 - [ ] Counsellor view polish (maybe a "client looks away a lot" hint, with consent)
 - [ ] Deploy signal server somewhere public (Render/Fly/Railway) as backup to LAN
 - Everyone who finishes early helps here.

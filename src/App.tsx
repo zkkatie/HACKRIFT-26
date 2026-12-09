@@ -60,7 +60,12 @@ function Mirrorpet({ onDeleted }: { onDeleted: () => void }) {
     <main>
       <header>
         <h1>Mirrorpet</h1>
-        <nav>{nav.map(([id, label]) => <button key={id} className={screen === id ? 'on' : ''} onClick={() => navigate(id)}>{label}</button>)}</nav>
+        <nav>{nav.map(([id, label]) => (
+          <button key={id} className={screen === id ? 'on' : ''} aria-current={screen === id ? 'page' : undefined}
+            // On phones the nav scrolls sideways: keep the current tab in view.
+            ref={el => { if (el && screen === id) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }}
+            onClick={() => navigate(id)}>{label}</button>
+        ))}</nav>
         <button className="help-now" onClick={helpNow}>Help now</button>
       </header>
 

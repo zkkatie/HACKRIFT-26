@@ -102,3 +102,53 @@ input, select { padding: 8px; border-radius: 10px; border: 1px solid #cfd8d6; fo
 .cue-chip { padding: 2px 10px; border-radius: 999px; background: #fff; border: 1px solid #c9d6d2; font-size: 13px; animation: cue-in 160ms ease-out; }
 .cue-note { font-style: italic; margin-top: 2px; }
 @keyframes cue-in { from { transform: scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Timeline chart */
+.timeline { width: 100%; height: auto; display: block; }
+.tl-band { fill: #2f8f78; opacity: 0.12; }
+.tl-mean { stroke: #2f8f78; stroke-width: 1; stroke-dasharray: 4 4; opacity: 0.6; }
+.tl-bar { fill: #8fd3c8; }
+.tl-bar.low { fill: #f0b35b; }
+.tl-bar.recent { stroke: #1f2d2a; stroke-width: 1.5; }
+.tl-dot { fill: #d9822b; }
+.tl-day { font-size: 13px; text-anchor: middle; fill: #1f2d2a; }
+.tl-wd { font-size: 11px; text-anchor: middle; fill: #6b7c78; }
+.tl-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 4px; }
+.tl-key { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; }
+.tl-key.band { background: rgba(47, 143, 120, 0.18); }
+.tl-key.low { background: #f0b35b; }
+.tl-key.recent { border: 1.5px solid #1f2d2a; background: #8fd3c8; }
+
+/* Phone: name + Help now on one line, nav in a single swipeable row, header stays on screen
+   so Help now is always one tap away. */
+@media (max-width: 640px) {
+  main { padding: 10px 12px; gap: 12px; }
+  header {
+    position: sticky; top: 0; z-index: 20; margin: -10px -12px 0; padding: 10px 12px 8px;
+    background: #f6f8f7; display: grid; grid-template-columns: 1fr auto; row-gap: 8px;
+    box-shadow: 0 1px 0 #e3ebe9;
+  }
+  header .help-now { grid-column: 2; grid-row: 1; }
+  header nav {
+    grid-column: 1 / -1; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; margin: 0 -12px; padding: 0 12px;
+  }
+  header nav::-webkit-scrollbar { display: none; }
+  header nav button { flex: 0 0 auto; scroll-snap-align: start; padding: 7px 12px; }
+  .cam-bar { gap: 6px; }
+  .cam-bar button, .cam-bar select { padding: 6px 10px; }
+}
+/* Dozing pet: three z's float up one after another */
+.zzz { position: absolute; top: 8%; right: 22%; pointer-events: none; font-weight: 700; color: #6b7c78; }
+.zzz i { position: absolute; font-style: normal; opacity: 0; animation: zzz 3s ease-out infinite; }
+.zzz i:nth-child(1) { font-size: 14px; }
+.zzz i:nth-child(2) { font-size: 18px; animation-delay: 1s; }
+.zzz i:nth-child(3) { font-size: 24px; animation-delay: 2s; }
+@keyframes zzz { 0% { transform: translate(0, 10px); opacity: 0; } 20% { opacity: .9; } 100% { transform: translate(18px, -40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .zzz i { animation: none; opacity: .8; position: static; } }
+.tl-item { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.timeline { max-width: 640px; margin: 0 auto; }
+@media (max-width: 640px) {
+  .tl-day { font-size: 20px; }
+  .tl-wd { font-size: 16px; }
+}
