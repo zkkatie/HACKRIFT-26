@@ -38,6 +38,9 @@ import {
 } from './icons';
 import './theme.css';
 import { useScrollEffects, useScrollReveal } from './motion';
+import { opensCheckIn } from '../reminder/reminder';
+import { useDailyReminder } from '../reminder/reminderStore';
+import { ReminderSettings } from '../reminder/ReminderSettings';
 import { IdlePet } from './IdlePet';
 
 // Screens most visits never open: downloaded the first time they're shown.
@@ -78,7 +81,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
   const face = useExpressionStream();
   useSmileChime(face.frames);
   useEffect(() => { initDrawn(); }, []);
-  const [screen, setScreen] = useState<Screen>('home');
+  const [screen, setScreen] = useState<Screen>(() => (opensCheckIn(location.search) ? 'checkin' : 'home')); // ?checkin: from a reminder
   const [entries, setEntries] = useState<CheckInEntry[]>(() => load('entries', []));
   const [safetyFlag, setSafetyFlag] = useState<SafetyLevel>('ok');
   const trend = useMemo(() => computeTrend(entries), [entries]);
@@ -118,6 +121,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
   const cameraOn = face.status !== 'idle' && face.status !== 'error';
   const checkedInToday = entries.some(e => e.date === today());
   const todayEntry = entries.find(e => e.date === today());
+  useDailyReminder(checkedInToday, () => navigate('checkin'));
   // Small daily ticks (Finch-style): remembered for today only.
   const [ticks, setTicks] = useState<Record<string, string>>(() => load('ticks', {}));
   const tick = (k: string) => { const t = { ...ticks, [k]: today() }; setTicks(t); save('ticks', t); };
@@ -580,6 +584,7 @@ function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHist
           <SmileSoundToggle />
         </div>
       </section>
+      <ReminderSettings />
       {privacy}
       <section className="set-group">
         <h2>Demo</h2>

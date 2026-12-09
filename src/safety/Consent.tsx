@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { deleteAllData, readAllData } from '../storage';
 import { ContactLink } from './ReachOut';
 import { PACKS, detectRegion, type Region } from './resources';
+import { sanitizeReminder, timeLabel } from '../reminder/reminder';
 import './safety.css';
 
 export function Consent({ onAccept }: { onAccept: () => void }) {
@@ -39,6 +40,7 @@ const FLOWS: [string, string][] = [
   ['Voice notes', 'Turned into text on this device by a speech AI, then the recording is deleted. The speech model is downloaded once (from this app or Hugging Face); your voice is never uploaded.'],
   ['Calls', 'Voice travels directly between callers. The call server connects the room and can relay pet expressions and appearance. It does not relay audio.'],
   ['Your week summary', 'Only if you switch on "Share my week" in a call: your daily mood and energy, how the week compares with your usual, and your notes only if you tick them. It goes to that person only and stops when you switch it off.'],
+  ['Reminders', "Set and shown on this device. A calendar file, if you download one, holds only the time and the app's link."],
   ['Safety checks', 'Run on this device. Nobody is notified automatically.'],
 ];
 
@@ -47,6 +49,7 @@ function describeItem(key: string, value: unknown): string {
     case 'entries': { const n = Array.isArray(value) ? value.length : 0; return `Check-ins: ${n} ${n === 1 ? 'day' : 'days'}`; }
     case 'consent': return `Consent: given ${new Date((value as { at: string }).at).toLocaleDateString()}`;
     case 'region': return `Helpline country: ${PACKS[value as Region]?.name ?? String(value)}`;
+    case 'reminder': { const r = sanitizeReminder(value); return `Daily reminder: ${r.on ? `on at ${timeLabel(r.time)}` : 'off'}`; }
     default: return `Setting: ${key}`;
   }
 }

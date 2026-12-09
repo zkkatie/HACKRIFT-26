@@ -58,6 +58,16 @@ async function networkFirst(request) {
   }
 }
 
+// Daily reminder tapped (P5): bring Mirrorpet forward on its check-in, or open it there if it's closed.
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const [win] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (win) { await win.focus(); win.postMessage({ type: 'mirrorpet:open-checkin' }); }
+    else await self.clients.openWindow(event.notification.data?.url || root());
+  })());
+});
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
