@@ -8,7 +8,7 @@ import { usePetStyle } from '../pet3d/PetView';
 import { DrawnPet } from '../drawn/DrawnPet';
 import { DrawnView, useDrawn3D } from '../drawn/DrawnView';
 import { useDrawingImport } from '../drawn/DrawnUploader';
-import { clearDrawn, saveDrawn, useDrawnBase, useHasCustomDrawing } from '../drawn/drawnStore';
+import { deleteDrawing, saveDrawn, selectDrawing, useDrawings, useDrawnBase, useHasCustomDrawing } from '../drawn/drawnStore';
 import type { DrawnRig } from '../drawn/types';
 import { dressDrawing, headCrop, sanitizeEdits, type DrawingEdits } from './dress';
 import type { ExpressionOverride } from '../drawn/rigMath';
@@ -50,7 +50,7 @@ function Thumb({ cfg, crop, label, on, onClick, onDelete }: { cfg: CreatorConfig
 }
 
 /** A thumbnail of the uploaded drawing wearing one option. */
-function DrawingThumb({ base, edits, ...rest }: { base: DrawnRig; edits: DrawingEdits; crop: Crop; label: string; on: boolean; onClick: () => void }) {
+function DrawingThumb({ base, edits, ...rest }: { base: DrawnRig; edits: DrawingEdits; crop: Crop; label: string; on: boolean; onClick: () => void; onDelete?: () => void }) {
   const key = JSON.stringify(edits);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const rig = useMemo(() => dressDrawing(base, edits), [base, key]);
@@ -99,6 +99,7 @@ export function AvatarStudio({ source }: { source: ExpressionSource }) {
   const avatarRig = useMemo(() => generateRig(cfg), [cfg]);
   const base = useDrawnBase();
   const hasDrawing = useHasCustomDrawing();
+  const drawings = useDrawings();
   // Studio options put on the uploaded drawing, and its name. Reset whenever a new drawing is loaded.
   const [drawEdits, setDrawEdits] = useState<DrawingEdits>(() => sanitizeEdits(base.dress));
   const [drawName, setDrawName] = useState(base.name);
@@ -189,8 +190,7 @@ export function AvatarStudio({ source }: { source: ExpressionSource }) {
         </div>
         <div className="st-upload-actions">
           {hasDrawing && !showDrawing && <button className="ui-btn" onClick={() => { setMode('drawing'); setStatus(null); }}>Preview my drawing</button>}
-          {hasDrawing && showDrawing && <button className="ui-btn ghost" onClick={() => { clearDrawn(); setMode('avatar'); upload.clearReport(); }}>Remove</button>}
-          <button className="ui-btn primary" disabled={upload.busy} onClick={() => input.current?.click()}>{hasDrawing ? 'Replace' : 'Upload'}</button>
+          <button className="ui-btn primary" disabled={upload.busy} onClick={() => input.current?.click()}>{hasDrawing ? 'Upload another' : 'Upload'}</button>
         </div>
         <input ref={input} type="file" hidden accept=".psd,image/vnd.adobe.photoshop,image/png,image/jpeg,image/webp" onChange={ev => upload.onFile(ev.target.files?.[0])} />
       </section>
@@ -223,13 +223,23 @@ export function AvatarStudio({ source }: { source: ExpressionSource }) {
         <div className="st-panel">
           <div className="st-group">
             <h4>Start from</h4>
+            {drawings.length > 0 && <>
+              <p className="st-sub">Your drawings</p>
+              <div className="st-grid presets">
+                {drawings.map(d => (
+                  <DrawingThumb key={d.id} base={d} edits={sanitizeEdits(d.dress)} crop={headCrop(d)} label={d.name} on={showDrawing && base.id === d.id}
+                    onClick={() => { if (d.id) selectDrawing(d.id); setMode('drawing'); setStatus(null); }}
+                    onDelete={() => { if (d.id && confirm(`Delete ${d.name}? This removes the drawing from this device.`)) { deleteDrawing(d.id); if (drawings.length <= 1) setMode('avatar'); upload.clearReport(); } }} />
+                ))}
+              </div>
+            </>}
             {designs.length > 0 && <>
               <p className="st-sub">Your saved designs</p>
               <div className="st-grid presets">
                 {designs.map(d => <Thumb key={d.name} cfg={d} crop={HEAD} label={d.name} on={!showDrawing && cfg.name === d.name} onClick={() => pick(d)} onDelete={() => deleteDesign(d.name)} />)}
               </div>
-              <p className="st-sub">Ready-made</p>
             </>}
+            {(designs.length > 0 || drawings.length > 0) && <p className="st-sub">Ready-made</p>}
             <div className="st-grid presets">
               {PRESETS.map(p => <Thumb key={p.name} cfg={p} crop={HEAD} label={p.name} on={!showDrawing && cfg.name === p.name && !designs.some(d => d.name === p.name)} onClick={() => pick(p)} />)}
             </div>

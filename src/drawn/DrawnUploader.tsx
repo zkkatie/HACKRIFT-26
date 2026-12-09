@@ -6,7 +6,7 @@ import { exaggerate } from '../pet3d/exaggerate';
 import { DrawnView, useDrawn3D } from './DrawnView';
 import { importPicture } from './importPicture';
 import { usePetStyle } from '../pet3d/PetView';
-import { clearDrawn, saveDrawn, useDrawnRig, useHasCustomDrawing } from './drawnStore';
+import { deleteDrawing, saveDrawn, useDrawnBase, useDrawnRig, useHasCustomDrawing } from './drawnStore';
 import { importPsd, type ImportReport } from './importPsd';
 import { measureHead } from '../creator/headShape';
 const LAYER_HINTS = ['Body', 'L_hand', 'R_hand', 'L_eyewhite', 'R_eyewhite', 'L_blackpupil', 'R_blackpupil',
@@ -47,6 +47,7 @@ export function useDrawingImport(onImported?: (rig: import('./types').DrawnRig) 
 export function DrawnUploader({ source, onUse, hidePreview }: { source: ExpressionSource; onUse?: () => void; hidePreview?: boolean }) {
   const rig = useDrawnRig();
   const custom = useHasCustomDrawing();
+  const base = useDrawnBase();
   const frame = exaggerate(useExpressionFrame(source));
   const input = useRef<HTMLInputElement>(null);
   const [is3D, set3D] = useDrawn3D();
@@ -65,9 +66,9 @@ export function DrawnUploader({ source, onUse, hidePreview }: { source: Expressi
           </p>}
           <div className="ui-row">
             <button className="ui-btn primary" disabled={busy} onClick={() => input.current?.click()}>
-              {busy ? 'Rigging…' : custom ? 'Replace picture' : 'Add picture or PSD'}
+              {busy ? 'Rigging…' : custom ? 'Add another picture' : 'Add picture or PSD'}
             </button>
-            {custom && <button className="ui-btn" onClick={() => { clearDrawn(); clearReport(); }}>Remove my drawing</button>}
+            {custom && <button className="ui-btn" onClick={() => { if (base.id) deleteDrawing(base.id); clearReport(); }}>Remove my drawing</button>}
             {onUse && <button className="ui-btn" onClick={onUse}>Use as my pet</button>}
           </div>
           {!hidePreview && <div className="ui-seg" role="group" aria-label="Style">

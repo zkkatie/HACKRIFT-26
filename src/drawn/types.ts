@@ -35,6 +35,8 @@ export interface DrawnRig {
   dress?: unknown;
   /** Measured head outline of an uploaded drawing (creator/headShape.ts), so hair can follow its real shape. */
   head?: unknown;
+  /** Id in the drawings library, so several uploads are kept and you can switch back to any of them. */
+  id?: string;
 }
 
 /** Layer names the rig understands. Spaces, underscores, dashes and case are ignored. */

@@ -753,3 +753,49 @@
 .sec-badge.warn .sec-btn { background: var(--peach); border-color: #f0c7ad; color: #8a4b2a; }
 .sec-detail { position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; width: min(360px, 80vw); display: grid; gap: 8px; padding: 14px 16px;
   border-radius: 16px; background: var(--surface); box-shadow: 0 12px 32px rgba(28, 40, 56, .18); font-size: 14px; line-height: 1.45; color: var(--ink); }
+
+/* ---------- Check-in: live cues + result ---------- */
+.ci-layout { display: grid; gap: 16px; }
+.ui.wide .ci-layout { grid-template-columns: minmax(340px, 440px) 1fr; align-items: start; }
+.ci-left { display: grid; gap: 14px; }
+.lc { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; display: grid; gap: 12px; }
+.lc-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.lc-head > div { display: grid; gap: 2px; flex: 1 1 200px; }
+.lc-head strong { font-size: 18px; }
+.lc-head span { color: var(--ink-2); font-size: 15px; line-height: 1.4; }
+.lc-ring { width: 56px; height: 56px; flex: none; }
+.lc-track { fill: none; stroke: var(--blue-50, #e9f1fa); stroke-width: 7; }
+.lc-fill { fill: none; stroke: #3f9b6a; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset .3s; }
+.lc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.lc-list li { display: grid; grid-template-columns: 9.5em 1fr 4.5em; align-items: center; gap: 10px; font-size: 16px; }
+.lc-list em { font-style: normal; color: var(--ink-2); font-size: 14px; text-align: right; }
+.lc-bar { display: block; height: 10px; border-radius: 99px; background: var(--blue-50, #e9f1fa); overflow: hidden; }
+.lc-bar b { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #8fb6e0, #3a6ea8); transition: width .25s; }
+.lc-pill { justify-self: start; font-style: normal; font-weight: 700; font-size: 14px; padding: 3px 10px; border-radius: 99px; background: var(--cream); }
+.lc-foot { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.4; }
+
+.ci-result { max-width: 760px; width: 100%; margin: 0 auto; }
+.cr { display: grid; gap: 16px; }
+.cr-hero { border-radius: 26px; padding: 22px 24px; background: var(--hero-grad); box-shadow: var(--shadow); display: grid; gap: 8px; }
+.cr-hero.unusual { background: linear-gradient(120deg, #fbeee2, #f7e2d6 60%, #f1d6cc); }
+.cr-hero h2 { font-family: var(--display); font-size: 30px; font-weight: 600; margin: 0; line-height: 1.15; }
+.cr-hero p { margin: 0; font-size: 17px; line-height: 1.45; }
+.cr-eyebrow { font-size: 14px !important; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); font-weight: 700; }
+.cr-tag { justify-self: start; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: rgba(255,255,255,.7); }
+.cr-taps { display: flex; gap: 10px; flex-wrap: wrap; }
+.cr-taps span { padding: 6px 12px; border-radius: 99px; background: rgba(255,255,255,.75); font-size: 15px; }
+.cr-card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 20px; }
+.cr-card h3, .cr-next h3 { margin: 4px 0 10px; font-size: 19px; }
+.cr-rows { list-style: none; margin: 0; padding: 0; }
+.cr-rows li { display: grid; grid-template-columns: 3.6em 8.5em 1fr; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 17px; }
+.cr-rows li:first-child { border-top: 0; }
+.cr-rows li > span:last-child { color: var(--ink-2); }
+.cr-rows li.harder > span:last-child { color: #8a4b2a; font-weight: 700; }
+.cr-rows li.brighter > span:last-child { color: #2f6b49; font-weight: 700; }
+.cr-src { font-size: 12px; font-weight: 700; text-align: center; padding: 3px 0; border-radius: 99px; background: var(--blue-50, #e9f1fa); color: #2f5d90; }
+.cr-note { margin: 10px 0 0; font-size: 14px; color: var(--ink-2); }
+.cr-next { display: grid; gap: 4px; }
+.cr-next.heavy { background: var(--peach); border-radius: var(--radius); padding: 18px 20px; }
+.cr-next.heavy p { margin: 0 0 10px; font-size: 17px; }
+.cr-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 520px) { .cr-rows li { grid-template-columns: 3.4em 1fr; } .cr-rows li > span:last-child { grid-column: 2; } .lc-list li { grid-template-columns: 8em 1fr 4em; } }

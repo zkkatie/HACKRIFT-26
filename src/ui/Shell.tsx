@@ -29,6 +29,9 @@ import { FriendsPage, RingOverlay } from '../friends/Friends';
 import { usePresence } from '../friends/usePresence';
 import { clearFriendsCache, handleOf, useFriends, useProfile } from '../friends/friendsStore';
 import { GuidePage } from '../guide/Guide';
+import { LiveCues } from '../checkin/LiveCues';
+import { CheckInResult } from '../checkin/CheckInResult';
+import { heavyDay, steadyWeeks } from '../checkin/demoData';
 import { clearSavedCache, clearStudioCache, useStudioConfig } from '../creator/creatorStore';
 import { clearDrawn, initDrawn, useDrawnRig } from '../drawn/drawnStore';
 import { useDrawn3D } from '../drawn/DrawnView';
@@ -38,7 +41,7 @@ import {
 } from './icons';
 import './theme.css';
 
-type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'me' | 'settings' | 'friends' | 'guide';
+type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'me' | 'settings' | 'friends' | 'guide' | 'result';
 
 const NAV: { id: Screen; label: string; icon: () => ReactNode }[] = [
   { id: 'home', label: 'Home', icon: IconHome },
@@ -83,10 +86,13 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const setAndSave = (e: CheckInEntry[]) => { setEntries(e); save('entries', e); };
+  // After a check-in: show today compared with your usual (unless the note needs a person right away).
+  const [result, setResult] = useState<{ today: CheckInEntry; preview?: boolean } | null>(null);
   const finishCheckIn = (e: CheckInEntry, safety: SafetyResult) => {
     setAndSave([...entries.filter(x => x.date !== e.date), e]);
     setSafetyFlag(safety.level);
-    navigate(safety.level === 'crisis' ? 'reach' : 'home');
+    setResult({ today: e });
+    navigate(safety.level === 'crisis' ? 'reach' : 'result');
   };
   const helpNow = () => { setSafetyFlag('crisis'); navigate('reach'); };
   const afterDelete = () => { face.stop(); clearAvatarCache(); clearDrawn(); clearStudioCache(); clearSavedCache(); clearFriendsCache(); onDeleted(); };
@@ -187,11 +193,25 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
         {screen === 'checkin' && (
           <div className="ui-stack">
             {header('Check-in')}
-            <div className="ui-stage">
-              <div className="ui-orbit"><TrackedPet source={face.frames} size={wide ? 280 : 210} /></div>
-              {!cameraOn && <button className="ui-btn" onClick={face.start}><IconCamera />Turn on camera so {petName} can see you</button>}
+            <div className="ci-layout">
+              <div className="ci-left">
+                <div className="ui-stage">
+                  <div className="ui-orbit"><TrackedPet source={face.frames} size={wide ? 260 : 200} /></div>
+                </div>
+                {/* What the camera notices, live: the same signals that get compared with your usual. */}
+                <LiveCues subscribe={face.subscribe} cameraOn={cameraOn} onCamera={face.start} petName={petName} />
+              </div>
+              <CheckIn subscribe={face.subscribe} onDone={finishCheckIn} />
             </div>
-            <CheckIn subscribe={face.subscribe} onDone={finishCheckIn} />
+          </div>
+        )}
+
+        {screen === 'result' && result && (
+          <div className="ui-stack ci-result">
+            {header('Your check-in')}
+            <CheckInResult entries={entries} today={result.today} preview={result.preview} petName={petName}
+              onTalk={() => navigate('reach')} onFriend={() => { markTalked(); navigate('friends'); }} onGuide={() => navigate('guide')}
+              onWeek={() => { markWeek(); navigate('timeline'); }} onDone={() => navigate('home')} />
           </div>
         )}
 
@@ -234,6 +254,8 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
             onPractice={() => { face.stop(); face.startMock(); }}
             onDemo={demoClip && !showingDemo && !face.recording ? () => { face.playClip(demoClip!); navigate('home'); } : undefined}
             onDemoHistory={() => { setAndSave(mockHistory()); navigate('timeline'); }}
+            onDemoBaseline={() => { setAndSave(steadyWeeks()); navigate('checkin'); }}
+            onPreviewResult={() => { setResult({ today: heavyDay(), preview: true }); navigate('result'); }}
             header={header('Settings')}
             privacy={<PrivacySettings onDeleted={afterDelete} />}
           />
@@ -510,8 +532,9 @@ function MiniBars({ entries }: { entries: CheckInEntry[] }) {
   );
 }
 
-function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHistory, privacy }: {
-  header: ReactNode; camera: ReactNode; cameraOn: boolean; onPractice: () => void; onDemo?: () => void; onDemoHistory: () => void; privacy: ReactNode;
+function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHistory, onDemoBaseline, onPreviewResult, privacy }: {
+  header: ReactNode; camera: ReactNode; cameraOn: boolean; onPractice: () => void; onDemo?: () => void; onDemoHistory: () => void;
+  onDemoBaseline: () => void; onPreviewResult: () => void; privacy: ReactNode;
 }) {
   const [is3D, set3D] = useDrawn3D();
   return (
@@ -552,6 +575,14 @@ function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHist
         <div className="set-row">
           <div><strong>Sample week</strong><span>Fills in two weeks of example check-ins.</span></div>
           <button className="ui-btn" onClick={onDemoHistory}>Load</button>
+        </div>
+        <div className="set-row">
+          <div><strong>Live demo</strong><span>Two steady weeks, then today’s check-in is compared with them live. Try a flat face and looking down.</span></div>
+          <button className="ui-btn" onClick={onDemoBaseline}>Start</button>
+        </div>
+        <div className="set-row">
+          <div><strong>Preview a result</strong><span>Shows the result card for a heavy day, without saving anything.</span></div>
+          <button className="ui-btn" onClick={onPreviewResult}>Show</button>
         </div>
         <div className="set-row">
           <div><strong>Classic layout</strong><span>The first version of the app. Press <kbd>d</kbd> for the face debug panel.</span></div>
