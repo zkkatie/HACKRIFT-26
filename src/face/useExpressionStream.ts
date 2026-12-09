@@ -17,6 +17,7 @@ import { createGestureRecognizer, GestureSmoother, WaveDetector } from './gestur
 import { ArmSmoother, createPoseLandmarker, handNearFace, handsInView, matchGestureHand } from './pose';
 import { TrackingBudget } from './budget';
 import { watchVideoFrames } from './videoFrames';
+import { cameraErrorMessage, inAppBrowser, isIOS, makeFrameCopier, playVideo } from './ios';
 import { clipDuration, frameAt, loadClips, makeClip, MAX_CLIP_MS, saveClips, type Clip } from './clips';
 
 // Self-hosted first (works without venue wifi), CDN as backup. Keep the CDN version in sync with package.json.
@@ -43,18 +44,19 @@ const MIN_CALIBRATION_FRAMES = 10; // ~1/3 of the window must actually see a fac
 
 export type StreamStatus = 'idle' | 'loading' | 'live' | 'mock' | 'replay' | 'error';
 
-async function createLandmarker(): Promise<{ landmarker: FaceLandmarker; info: string; wasm: string }> {
+async function createLandmarker(delegates: readonly ('GPU' | 'CPU')[] = ['GPU', 'CPU']): Promise<{ landmarker: FaceLandmarker; info: string; wasm: string }> {
   const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
   let lastErr: unknown;
   for (const src of SOURCES) {
-    for (const delegate of ['GPU', 'CPU'] as const) {
+    for (const delegate of delegates) {
       try {
         const fileset = await FilesetResolver.forVisionTasks(src.wasm);
         const landmarker = await FaceLandmarker.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: src.model, delegate },
           runningMode: 'VIDEO',
-          // Look for 2 so that when someone leans in behind you, we can keep following YOU (the biggest face).
-          numFaces: 2,
+          // One face. Asking for 2 made MediaPipe's head-pose solver crash on some phones ("multiple faces"
+          // RET_CHECK in procrustes_solver), which stopped tracking. With 1, it follows the most prominent face.
+          numFaces: 1,
           outputFaceBlendshapes: true,
           outputFacialTransformationMatrixes: true,
           // Slightly lower than the 0.5 defaults so tracking holds on through glasses glare and
@@ -100,6 +102,8 @@ export function useExpressionStream() {
     return c ? { ...NO_CALIBRATION, ...c } : null; // older saves lack the newer fields
   });
   const stopRef = useRef<() => void>(() => {});
+  const startRef = useRef<() => void>(() => {});
+  const lastAutoRestart = useRef(0);
   const calibRef = useRef<Calibration>(calibration ?? NO_CALIBRATION);
   const [tuning, setTuningState] = useState<FaceTuning>(loadTuning);
   const tuningRef = useRef<FaceTuning>(tuning);
@@ -172,7 +176,10 @@ export function useExpressionStream() {
     // Browsers only expose the camera on https or localhost. On a plain http LAN address
     // navigator.mediaDevices is undefined, so say that clearly instead of hanging on "loading".
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      setError('Camera needs https or localhost. Open http://localhost:5173, or run with HTTPS=1 for other devices');
+      const app = inAppBrowser();
+      setError(app
+        ? `${app}'s built-in browser can't use the camera. Tap ••• or the share button and choose "Open in Safari" (or your browser).`
+        : 'Camera needs https or localhost. Open http://localhost:5173, or run with HTTPS=1 for other devices');
       startMock();
       return;
     }
@@ -201,7 +208,7 @@ export function useExpressionStream() {
       setLighting('unknown');
     };
     const fallback = (e: unknown) => {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(cameraErrorMessage(e));
       if (!frames.getLastTracked()) { startMock(); return; }
       stopRef.current();
       setStatus('error');
@@ -215,14 +222,46 @@ export function useExpressionStream() {
       });
       if (stopped) { camera.getTracks().forEach(track => track.stop()); return; }
       stream = camera;
-      camera.getVideoTracks()[0]?.addEventListener('ended', () => fallback('Camera disconnected'), { signal: trackEvents.signal });
-      const { landmarker, info, wasm } = await createLandmarker();
-      if (stopped) { landmarker.close(); return; }
-      model = landmarker;
+      // iOS ends the camera when another app takes it, or sometimes after switching apps. Restart once
+      // by ourselves instead of falling back to the practice face.
+      camera.getVideoTracks()[0]?.addEventListener('ended', () => {
+        if (stopped) return;
+        if (Date.now() - lastAutoRestart.current > 10_000) { lastAutoRestart.current = Date.now(); setTimeout(() => startRef.current(), 600); }
+        else fallback(new Error('Camera disconnected'));
+      }, { signal: trackEvents.signal });
+      // Start the video right away, while we're still close to the tap: iPhones (Low Power Mode especially)
+      // refuse to start a video seconds later, after the model has downloaded.
       const input = videoRef.current ?? document.createElement('video');
       video = input;
+      input.setAttribute('playsinline', ''); input.setAttribute('muted', '');
       input.srcObject = camera; input.muted = true; input.playsInline = true;
-      await input.play();
+      await playVideo(input, () => setError('Tap anywhere to start the camera.'), trackEvents.signal);
+      setError(null);
+      if (stopped) return;
+      // iPhone: keep the GPU for the face model and the 3D pet; the extras run on the (fast) CPU, so Safari
+      // doesn't run out of graphics memory with four GPU users at once.
+      const ios = isIOS();
+      const extras: readonly ('GPU' | 'CPU')[] = ios ? ['CPU'] : ['GPU', 'CPU'];
+      let { landmarker, info, wasm } = await createLandmarker();
+      if (stopped) { landmarker.close(); return; }
+      model = landmarker;
+      // iPhone: the model reads a canvas copy of each frame (reading the <video> directly can give blank frames).
+      const frameOf = ios ? makeFrameCopier(input) : () => input;
+      let cpuRetry = !info.endsWith('GPU'); // true once we've already fallen back (or started) on CPU
+      let rebuilding = false, failures = 0, emptyFrames = 0, everSawFace = false;
+      const liveSince = performance.now();
+      const rebuild = (delegates?: readonly ('GPU' | 'CPU')[]) => {
+        if (rebuilding) return;
+        rebuilding = true;
+        if (delegates?.length === 1) cpuRetry = true;
+        const old = landmarker;
+        createLandmarker(delegates).then(r => {
+          if (stopped) { r.landmarker.close(); return; }
+          landmarker = r.landmarker; model = r.landmarker; info = r.info; setEngine(r.info);
+          try { old.close(); } catch { /* already broken */ }
+          rebuilding = false;
+        }).catch(fallback);
+      };
       if (stopped) return;
       setStatus('live'); setEngine(info);
       liveRef.current = true;
@@ -232,7 +271,7 @@ export function useExpressionStream() {
       const wave = new WaveDetector();
       if (tuningRef.current.gestures) {
         setGestureStatus('loading');
-        createGestureRecognizer(wasm)
+        createGestureRecognizer(wasm, extras)
           .then(g => { if (stopped) g.close(); else { gestures = g; setGestureStatus('on'); } })
           .catch(e => { if (!stopped) { console.warn('[face] gestures unavailable', e); setGestureStatus('failed'); } });
       } else setGestureStatus('off');
@@ -241,7 +280,7 @@ export function useExpressionStream() {
       let arms: ExpressionFrame['arms'];
       let handToFace = false;
       if (tuningRef.current.gestures) {
-        createPoseLandmarker(wasm)
+        createPoseLandmarker(wasm, extras)
           .then(p => { if (stopped) p.close(); else pose = p; })
           .catch(e => console.warn('[face] arm tracking unavailable', e));
       }
@@ -265,8 +304,25 @@ export function useExpressionStream() {
 
         let res: ReturnType<FaceLandmarker['detectForVideo']>;
         const faceStart = performance.now();
-        try { res = landmarker.detectForVideo(input, ts); }
-        catch (e) { fallback(e); return; }
+        const img = frameOf();
+        if (rebuilding) return; // a fresh model is loading; skip frames until it's ready
+        try { res = landmarker.detectForVideo(img, ts); }
+        catch (e) {
+          // MediaPipe sometimes fails on one odd frame (e.g. its head-pose solver), and after that the graph
+          // can stay broken. Don't stop: rebuild the model and carry on. First on the same chip, then on CPU.
+          // Give up (practice face + a plain message) only if that keeps failing.
+          console.warn('[face] detection failed, rebuilding', e);
+          failures++;
+          if (failures > 3) { fallback(new Error('Face tracking keeps failing on this device.')); return; }
+          rebuild(failures >= 2 || cpuRetry ? ['CPU'] : undefined);
+          return;
+        }
+        failures = 0;
+        // iPhone safety net: if the GPU path has seen nothing at all for the first few seconds, the frames are
+        // probably reaching it blank. Switch to CPU once (a no-op cost if you simply weren't in view).
+        if (!cpuRetry && ios && res.faceLandmarks.length === 0) {
+          if (++emptyFrames > 45 && performance.now() - liveSince > 6000 && !everSawFace) { cpuRetry = true; rebuild(['CPU']); return; }
+        } else if (res.faceLandmarks.length) everSawFace = true;
         const stride = budget.record(performance.now() - faceStart);
         const who = closestFace(res.faceLandmarks);
         const facePoints = res.faceLandmarks[who];
@@ -281,7 +337,7 @@ export function useExpressionStream() {
           if (!gesture) { gestureSide = undefined; waving = false; }
         } else if (gestures && tuningRef.current.gestures && frameNo % (GESTURE_EVERY * stride) === 0) {
           try {
-            const g = gestures.recognizeForVideo(input, ts);
+            const g = gestures.recognizeForVideo(img, ts);
             const top = g.gestures?.[0]?.[0];
             gesture = smoother.update(top?.categoryName, top?.score ?? 0, ts);
             const wrist = g.landmarks?.[0]?.[0];
@@ -297,7 +353,7 @@ export function useExpressionStream() {
         // Arms: offset by one frame from gestures so the two models don't run on the same frame.
         if (pose && tuningRef.current.gestures && frameNo % (POSE_EVERY * stride) === 1) {
           try {
-            const p = pose.detectForVideo(input, ts);
+            const p = pose.detectForVideo(img, ts);
             posePoints = p.landmarks?.[0];
             lastPoseAt = ts;
             const aspect = input.videoWidth / Math.max(1, input.videoHeight);
@@ -350,6 +406,21 @@ export function useExpressionStream() {
       if (!stopped) fallback(e);
     }
   }, [frames, emit, startMock, calibrate]);
+
+  startRef.current = () => { void start(); };
+
+  // Coming back to the app (iPhone pauses or ends the camera in the background): resume it.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || !liveRef.current) return;
+      const v = videoRef.current;
+      const track = (v?.srcObject as MediaStream | null)?.getVideoTracks()[0];
+      if (!track || track.readyState === 'ended') startRef.current();
+      else if (v?.paused) v.play().catch(() => { /* playVideo's tap prompt covers this on the next start */ });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   const stop = useCallback(() => {
     stopRef.current(); stopRef.current = () => {};

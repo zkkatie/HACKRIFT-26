@@ -9,12 +9,12 @@ const MODELS = [
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task',
 ];
 
-export async function createPoseLandmarker(wasmPath: string): Promise<PoseLandmarker> {
+export async function createPoseLandmarker(wasmPath: string, delegates: readonly ('GPU' | 'CPU')[] = ['GPU', 'CPU']): Promise<PoseLandmarker> {
   const { PoseLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
   const fileset = await FilesetResolver.forVisionTasks(wasmPath);
   let lastErr: unknown;
   for (const model of MODELS) {
-    for (const delegate of ['GPU', 'CPU'] as const) {
+    for (const delegate of delegates) {
       try {
         return await PoseLandmarker.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: model, delegate },

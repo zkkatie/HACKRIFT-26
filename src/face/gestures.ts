@@ -12,12 +12,12 @@ const MODELS = [
 
 const KNOWN = new Set<Gesture>(['Thumb_Up', 'Thumb_Down', 'Open_Palm', 'Closed_Fist', 'Victory', 'Pointing_Up', 'ILoveYou']);
 
-export async function createGestureRecognizer(wasmPath: string): Promise<GestureRecognizer> {
+export async function createGestureRecognizer(wasmPath: string, delegates: readonly ('GPU' | 'CPU')[] = ['GPU', 'CPU']): Promise<GestureRecognizer> {
   const { GestureRecognizer, FilesetResolver } = await import('@mediapipe/tasks-vision');
   const fileset = await FilesetResolver.forVisionTasks(wasmPath);
   let lastErr: unknown;
   for (const model of MODELS) {
-    for (const delegate of ['GPU', 'CPU'] as const) {
+    for (const delegate of delegates) {
       try {
         return await GestureRecognizer.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: model, delegate },
