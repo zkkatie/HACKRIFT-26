@@ -42,7 +42,7 @@ const FLOWS: [string, string][] = [
 
 function describeItem(key: string, value: unknown): string {
   switch (key) {
-    case 'entries': return `Check-ins: ${Array.isArray(value) ? value.length : 0} day(s)`;
+    case 'entries': { const n = Array.isArray(value) ? value.length : 0; return `Check-ins: ${n} ${n === 1 ? 'day' : 'days'}`; }
     case 'consent': return `Consent: given ${new Date((value as { at: string }).at).toLocaleDateString()}`;
     case 'region': return `Helpline country: ${PACKS[value as Region]?.name ?? String(value)}`;
     default: return `Setting: ${key}`;

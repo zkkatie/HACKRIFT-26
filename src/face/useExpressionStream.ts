@@ -14,7 +14,8 @@ import {
 import { DEFAULT_TUNING, loadTuning, saveTuning, type FaceTuning } from './tuning';
 import { measureLighting, type Lighting } from './lighting';
 import { createGestureRecognizer, GestureSmoother, WaveDetector } from './gestures';
-import { ArmSmoother, createPoseLandmarker, handNearFace, matchGestureHand } from './pose';
+import { ArmSmoother, createPoseLandmarker, handNearFace, handsInView, matchGestureHand } from './pose';
+import { TrackingBudget } from './budget';
 import { watchVideoFrames } from './videoFrames';
 import { clipDuration, frameAt, loadClips, makeClip, MAX_CLIP_MS, saveClips, type Clip } from './clips';
 
@@ -254,6 +255,8 @@ export function useExpressionStream() {
       let waving = false;
       let posePoints: ReturnType<PoseLandmarker['detectForVideo']>['landmarks'][number] | undefined;
       const filter = new ExpressionFilter();
+      const budget = new TrackingBudget();
+      let lastPoseAt = -Infinity;
 
       const loop = (ts: number) => {
         frameNo++;
@@ -261,13 +264,22 @@ export function useExpressionStream() {
         if (ts - lastLight > LIGHT_CHECK_MS) { lastLight = ts; setLighting(measureLighting(input)); }
 
         let res: ReturnType<FaceLandmarker['detectForVideo']>;
+        const faceStart = performance.now();
         try { res = landmarker.detectForVideo(input, ts); }
         catch (e) { fallback(e); return; }
+        const stride = budget.record(performance.now() - faceStart);
         const who = closestFace(res.faceLandmarks);
         const facePoints = res.faceLandmarks[who];
         const cats = res.faceBlendshapes?.[who]?.categories;
 
-        if (gestures && tuningRef.current.gestures && frameNo % GESTURE_EVERY === 0) {
+        // The hand model is the most expensive extra. Skip it while the body tracker can see no hands
+        // (most of the time), unless a gesture is still showing and needs to wind down normally.
+        const poseFresh = pose !== null && ts - lastPoseAt < 1000;
+        const handsMayShow = !poseFresh || handsInView(posePoints) || gesture !== undefined;
+        if (gestures && tuningRef.current.gestures && frameNo % (GESTURE_EVERY * stride) === 0 && !handsMayShow) {
+          gesture = smoother.update(undefined, 0, ts);
+          if (!gesture) { gestureSide = undefined; waving = false; }
+        } else if (gestures && tuningRef.current.gestures && frameNo % (GESTURE_EVERY * stride) === 0) {
           try {
             const g = gestures.recognizeForVideo(input, ts);
             const top = g.gestures?.[0]?.[0];
@@ -283,10 +295,11 @@ export function useExpressionStream() {
           } catch { /* a dropped gesture frame is fine */ }
         } else if (!tuningRef.current.gestures) { gesture = undefined; gestureSide = undefined; waving = false; }
         // Arms: offset by one frame from gestures so the two models don't run on the same frame.
-        if (pose && tuningRef.current.gestures && frameNo % POSE_EVERY === 1) {
+        if (pose && tuningRef.current.gestures && frameNo % (POSE_EVERY * stride) === 1) {
           try {
             const p = pose.detectForVideo(input, ts);
             posePoints = p.landmarks?.[0];
+            lastPoseAt = ts;
             const aspect = input.videoWidth / Math.max(1, input.videoHeight);
             arms = armSmoother.fromLandmarks(posePoints, aspect, ts);
             handToFace = handNearFace(posePoints, aspect);

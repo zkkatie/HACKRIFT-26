@@ -120,3 +120,12 @@ export class ArmSmoother {
     return this.cur.l || this.cur.r ? { l: this.cur.l, r: this.cur.r } : undefined;
   }
 }
+
+/**
+ * Can the camera see a hand at all? (wrist or index fingertip, either side)
+ * Used to skip the hand-gesture model, the most expensive extra, while your hands are out of view.
+ */
+export function handsInView(lm: NormalizedLandmark[] | undefined): boolean {
+  if (!lm || lm.length < 21) return false;
+  return [15, 16, 19, 20].some(i => (lm[i].visibility ?? 0) >= 0.3 && lm[i].y < 1.05);
+}
