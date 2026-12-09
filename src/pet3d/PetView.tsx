@@ -114,7 +114,9 @@ export function PetView({ look, frame, lastTracked, ...rest }: Props) {
     : shown.kind === 'drawn'
     // Mine: my drawing. Someone else's: their studio avatar (sent as settings), or the built-in drawing for an
     // imported picture (their images never leave their device).
-    ? <DrawnView {...props} rig={look === undefined ? (style === 'studio' ? myStudio : myDrawing) : remoteRig} />
+    // Dozing: shut the drawing's eyes and tip its head down, like the 3D pets (the Zzz is drawn below).
+    ? <DrawnView {...props} frame={dozing ? { ...props.frame, blinkL: 1, blinkR: 1, headPitch: -0.35, smile: 0, mouthOpen: 0 } : props.frame}
+        rig={look === undefined ? (style === 'studio' ? myStudio : myDrawing) : remoteRig} />
     : <Pet3DBoundary fallback={<Pet {...props} />}>
         <Suspense fallback={<Pet {...props} />}><Pet3D {...props} look={shown} paused={!!heldPose} dozing={dozing} /></Suspense>
       </Pet3DBoundary>;

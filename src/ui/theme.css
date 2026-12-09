@@ -799,3 +799,9 @@
 .cr-next.heavy p { margin: 0 0 10px; font-size: 17px; }
 .cr-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 @media (max-width: 520px) { .cr-rows li { grid-template-columns: 3.4em 1fr; } .cr-rows li > span:last-child { grid-column: 2; } .lc-list li { grid-template-columns: 8em 1fr 4em; } }
+/* Safety code in the call security panel */
+.sec-code { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 8px; background: rgba(47,125,109,.08); }
+.sec-emoji { font-size: 1.25em; letter-spacing: .15em; }
+/* Avatar screen: choose 2D studio avatar, own drawing, or the 3D pets */
+.look-chooser { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui .look-chooser .ui-chip.on, .ui .look-chooser .ui-chip.on:hover { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 700; }

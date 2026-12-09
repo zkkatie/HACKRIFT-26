@@ -1,6 +1,6 @@
 // New responsive UI (P2). Wraps every teammate's screen without changing their components.
 // The original layout is still available at ?classic (see App.tsx).
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CheckInEntry, SafetyLevel, SafetyResult } from '../contracts';
 import { useExpressionStream } from '../face/useExpressionStream';
 import { FaceDebug } from '../face/FaceDebug';
@@ -8,12 +8,11 @@ import { TrackedCues } from '../face/CuePanel';
 import { demoClip } from '../face/demoClip';
 import { LIGHTING_HINT } from '../face/lighting';
 import { SmileSoundToggle, useSmileChime } from '../pet3d/smileChime';
-import { TrackedPet, clearAvatarCache, usePetStyle } from '../pet3d/PetView';
+import { TrackedPet, clearAvatarCache, usePetStyle, type PetStyle } from '../pet3d/PetView';
 import { CheckIn } from '../checkin/CheckIn';
 import { Timeline, TrendCard } from '../checkin/Timeline';
 import { computeTrend } from '../checkin/baseline';
 import { mockHistory } from '../checkin/mockHistory';
-import { CallRoom } from '../call/CallRoom';
 import { ReachOut } from '../safety/ReachOut';
 import { PrivacySettings } from '../safety/Consent';
 import { routeLevel } from '../safety/routing';
@@ -24,11 +23,9 @@ import { generateRig } from '../creator/generate';
 import { PRESETS } from '../creator/creatorConfig';
 import { NEUTRAL_FRAME } from '../contracts';
 import { load, save } from '../storage';
-import { AvatarStudio } from '../creator/AvatarStudio';
 import { FriendsPage, RingOverlay } from '../friends/Friends';
 import { usePresence } from '../friends/usePresence';
 import { clearFriendsCache, handleOf, useFriends, useProfile } from '../friends/friendsStore';
-import { GuidePage } from '../guide/Guide';
 import { LiveCues } from '../checkin/LiveCues';
 import { CheckInResult } from '../checkin/CheckInResult';
 import { heavyDay, steadyWeeks } from '../checkin/demoData';
@@ -40,6 +37,12 @@ import {
   IconArrow, IconBack, IconBrush, IconCall, IconCamera, IconCheckin, IconHelp, IconHistory, IconHome, IconMe, IconMic, IconPeople, IconSettings,
 } from './icons';
 import './theme.css';
+
+// Screens most visits never open: downloaded the first time they're shown.
+const CallRoom = lazy(() => import('../call/CallRoom').then(m => ({ default: m.CallRoom })));
+const AvatarStudio = lazy(() => import('../creator/AvatarStudio').then(m => ({ default: m.AvatarStudio })));
+const CharacterEditor = lazy(() => import('../pet3d/CharacterEditor').then(m => ({ default: m.CharacterEditor })));
+const GuidePage = lazy(() => import('../guide/Guide').then(m => ({ default: m.GuidePage })));
 
 type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'me' | 'settings' | 'friends' | 'guide' | 'result';
 
@@ -103,6 +106,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
   // Friends: presence and ringing run app-wide so a call can reach you on any screen.
   const profile = useProfile();
   const friends = useFriends();
+  const [petStyle] = usePetStyle();
   const studio = useStudioConfig();
   const [callRoom, setCallRoom] = useState<string | null>(null);
   const presence = usePresence(profile ? handleOf(profile) : null, studio, friends.map(f => f.handle), room => { setCallRoom(room); navigate('call'); });
@@ -227,7 +231,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
           <div className="ui-stack">
             {header('Call as your avatar', 'friends')}
             {/* A friend call opens in its own private room and joins by itself. */}
-            <CallRoom key={callRoom ?? 'manual'} source={face.frames} cameraStatus={face.status} initialRoom={callRoom ?? undefined} autoJoin={!!callRoom} />
+            <Suspense fallback={<p className="ui-muted">Loading…</p>}><CallRoom key={callRoom ?? 'manual'} source={face.frames} cameraStatus={face.status} initialRoom={callRoom ?? undefined} autoJoin={!!callRoom} /></Suspense>
           </div>
         )}
         {screen === 'reach' && <div className="ui-stack">{header('Reach out')}<ReachOut level={level} onCallAsPet={() => navigate('friends')} onSafe={() => setSafetyFlag('ok')} /></div>}
@@ -236,14 +240,20 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
             onRoom={room => { setCallRoom(room); navigate('call'); }} onGuide={() => navigate('guide')} />
         )}
         {screen === 'guide' && (
-          <GuidePage header={header('Ask the guide')} petName={petName} onReach={() => navigate('reach')} onCrisis={l => setSafetyFlag(l)} />
+          <Suspense fallback={<p className="ui-muted">Loading…</p>}><GuidePage header={header('Ask the guide')} petName={petName} onReach={() => navigate('reach')} onCrisis={l => setSafetyFlag(l)} /></Suspense>
         )}
 
         {screen === 'me' && (
           <div className="ui-stack">
             {header('Avatar')}
-            {/* The avatar studio: upload a picture/PSD on top, build an avatar below, Save applies it. */}
-            <AvatarStudio source={face.frames} />
+            <LookChooser />
+            {/* 2D: the avatar studio (upload a picture/PSD on top, build an avatar below, Save applies it).
+                3D: the duck, or a 3D character with its own editor. */}
+            <Suspense fallback={<p className="ui-muted">Loading…</p>}>
+              {petStyle === 'me' ? <CharacterEditor source={face.frames} />
+                : petStyle === 'duck' ? <p className="ui-muted lc-foot">The 3D duck copies your face, mouth shapes, winks and arms. Pick a different look above to build your own.</p>
+                : <AvatarStudio source={face.frames} />}
+            </Suspense>
           </div>
         )}
 
@@ -589,6 +599,19 @@ function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHist
           <a className="ui-btn ghost" href="?classic">Open</a>
         </div>
       </section>
+    </div>
+  );
+}
+
+/** Pick how your pet looks: Katie's 2D studio avatar, your own drawing, or the 3D duck / 3D character. */
+function LookChooser() {
+  const [style, setStyle] = usePetStyle();
+  const opts: [PetStyle, string][] = [['studio', 'My avatar'], ['drawn', 'My drawing'], ['me', '3D character'], ['duck', '3D duck']];
+  return (
+    <div className="look-chooser" role="radiogroup" aria-label="How your pet looks">
+      {opts.map(([id, label]) => (
+        <button key={id} role="radio" aria-checked={style === id} className={`ui-chip${style === id ? ' on' : ''}`} onClick={() => setStyle(id)}>{label}</button>
+      ))}
     </div>
   );
 }
