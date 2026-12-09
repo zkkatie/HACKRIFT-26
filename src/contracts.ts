@@ -70,6 +70,8 @@ export interface TrendResult {
   z: number;              // recent composite vs baseline, in baseline SDs
   reasons: string[];      // human-readable "why", shown to the user
   daysOfData: number;
+  /** P3 add-on: the personal pattern model's view (which recent days are unusual for you, and why). */
+  pattern?: import('./checkin/patternModel').PatternSummary;
 }
 
 export type SafetyLevel = 'ok' | 'concern' | 'crisis';
