@@ -26,7 +26,10 @@ Design rules:
 - **Help is always one tap away.** "Help now" sits in the header on every screen.
 
 Known limits (say them if asked, don't hide them):
-- Malay, Chinese and Tamil phrases should be reviewed by native speakers before a real pilot.
+- Malay, Chinese and Tamil phrases should be reviewed by native speakers before a real pilot. Same for the guide's
+  translated tips (`src/guide/translations.ts`) and its Singlish / Hokkien / Cantonese keywords (`src/guide/keywords.ts`).
+- The guide understands dialect but never replies in it: written Hokkien has no standard form, and advice in a badly
+  written dialect would hurt trust. It answers in the user's chosen language (English, 中文, Melayu or தமிழ்).
 - Hyperbole ("this exam makes me want to die") triggers the crisis screen. That is deliberate: one tap to dismiss.
 - Stretched spellings ("dieeee") and creative misspellings are not caught yet.
 - Data in localStorage is not encrypted at rest. Anyone holding the unlocked device can read it.

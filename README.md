@@ -116,3 +116,4 @@ docs/
 4. Nobody is alerted automatically. Safety routing only shows options; the user chooses.
 5. The help chat only shows checked, sourced cards. Cloud AI is opt-in per message session and only votes on a topic.
 6. Calls are end-to-end encrypted (WebRTC DTLS-SRTP); the relay fallback is AES-256-GCM sealed and the server only sees a hash of the room.
+7. **Share my week** is off by default, goes only to the person in that call, and switches off when the call ends.

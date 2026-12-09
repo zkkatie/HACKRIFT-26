@@ -24,4 +24,12 @@ describe('call message validation', () => {
   it('preserves a 2D avatar selection', () => {
     expect(readCallMessage({ type: 'look', look: null })).toEqual({ type: 'look', look: null });
   });
+
+  it('accepts a shared week or a stop-sharing message, and nothing malformed', () => {
+    const week = { from: '2026-12-03', to: '2026-12-09', days: [{ date: '2026-12-08', mood: 2, energy: 3 }], status: 'lower', reasons: ['Mood has been lower than my usual'], notes: [] };
+    expect(readCallMessage({ type: 'week', week })).toEqual({ type: 'week', week });
+    expect(readCallMessage({ type: 'week', week: null })).toEqual({ type: 'week', week: null });
+    expect(readCallMessage({ type: 'week', week: { ...week, days: 'lots' } })).toBeUndefined();
+    expect(readCallMessage({ type: 'week' })).toBeUndefined();
+  });
 });

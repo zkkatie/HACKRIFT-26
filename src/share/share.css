@@ -1,0 +1,29 @@
+/* "Share my week": sender panel + the card both sides see. Uses the .ui theme variables. */
+.ws-panel { display: grid; gap: 12px; padding: 16px 18px; border: 1.5px solid var(--line, #dbe4ef); border-radius: var(--radius-sm, 14px); background: var(--surface-2, #f6f9fc); }
+.ws-panel h3 { margin: 0; }
+.ws-empty { color: var(--ink-2, #47566b); }
+.ws-check { display: flex; gap: 10px; align-items: center; font-weight: 700; flex-wrap: wrap; }
+.ws-preview summary { cursor: pointer; font-weight: 700; color: var(--primary, #3a6ea8); min-height: 44px; display: flex; align-items: center; }
+.ws-preview[open] summary { margin-bottom: 8px; }
+.ws-live, .ws-text { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ws-pill { padding: 6px 14px; border-radius: 999px; font-weight: 700; background: var(--blue-50, #e4eef9); }
+.ws-pill.on { background: #dcecdf; color: #1f5132; }
+.ws-manual { font-family: inherit; font-size: 15px; }
+
+.ws-card { display: grid; gap: 10px; padding: 16px 18px; border-radius: var(--radius-sm, 14px); background: var(--surface, #fff); box-shadow: var(--shadow, 0 1px 3px #0001); text-align: left; }
+.ws-card header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ws-card ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.ws-card p { margin: 0; }
+.ws-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.ws-day { display: grid; justify-items: center; gap: 4px; font-size: 13px; color: var(--ink-2, #47566b); }
+.ws-bar { width: 100%; max-width: 34px; height: 64px; border-radius: 10px; background: var(--surface-2, #f6f9fc); display: flex; align-items: flex-end; overflow: hidden; }
+.ws-bar span { width: 100%; border-radius: 10px; }
+.ws-bar i { width: 100%; height: 4px; margin: 0 6px 6px; border-radius: 2px; background: var(--line, #dbe4ef); }
+.ws-bar .s1 { background: #b7bfe3; } .ws-bar .s2 { background: #b9d3ee; } .ws-bar .s3 { background: #cfe3c4; }
+.ws-bar .s4 { background: #f3dfa2; } .ws-bar .s5 { background: #f6c98f; }
+.ws-facts { color: var(--ink-2, #47566b); }
+.ws-status { font-weight: 700; padding-left: 12px; border-left: 5px solid var(--blue-200, #b7d1ee); }
+.ws-status.steady { border-color: #7cc0a0; } .ws-status.lower { border-color: #e2b766; } .ws-status.much-lower { border-color: var(--coral, #b4513d); }
+.ws-notes { display: grid; gap: 6px; }
+.ws-notes blockquote { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--surface-2, #f6f9fc); }
+.ws-notes blockquote span { font-weight: 700; margin-right: 8px; color: var(--ink-2, #47566b); }

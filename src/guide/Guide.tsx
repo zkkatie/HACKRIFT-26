@@ -1,6 +1,7 @@
 // The help chat. Type or speak; Alter answers ONLY with checked self-help cards (NHS, WHO, Singapore MOH),
 // always with the source. Several judges vote on which card fits (src/guide/consensus.ts); none of them writes
 // advice. Any sign of crisis goes straight to people. Nothing typed or said here is saved.
+// Also in Chinese, Malay and Tamil (languages.ts): the chat answers in the language people write in.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { SafetyLevel } from '../contracts';
 import { VoiceNote } from '../checkin/VoiceNote';
@@ -9,10 +10,14 @@ import { rank, smallTalk } from './retrieve';
 import { cloudVotes, decide, localVotes, type Decision, type Vote } from './consensus';
 import { canSpeak, speak, stopSpeaking } from './voice';
 import { load, save } from '../storage';
+import { LANGS, detectLanguage, setLanguage, useLanguage, type Lang } from './languages';
+import { UI, localizeCard } from './translations';
+import './languages.css';
 
 type Msg =
   | { id: number; who: 'me'; text: string; voice?: boolean }
   | { id: number; who: 'pet'; kind: 'text'; text: string }
+  | { id: number; who: 'pet'; kind: 'say'; say: 'welcome' }
   | { id: number; who: 'pet'; kind: 'card'; card: GuideCard; concern: boolean; decision?: Decision }
   | { id: number; who: 'pet'; kind: 'unsure'; options: string[]; decision: Decision }
   | { id: number; who: 'pet'; kind: 'handoff'; decision?: Decision };
@@ -84,22 +89,24 @@ function HowChecked({ decision }: { decision: Decision }) {
   );
 }
 
-function Card({ m, onTopic, onReach, search }: { m: Extract<Msg, { kind: 'card' }>; onTopic: (id: string) => void; onReach: () => void; search: boolean }) {
-  const { card, concern, decision } = m;
+const cardIn = (id: string, lang: Lang) => { const c = byId(id); return c ? localizeCard(c, lang) : undefined; };
+
+function Card({ m, onTopic, onReach, search, lang }: { m: Extract<Msg, { kind: 'card' }>; onTopic: (id: string) => void; onReach: () => void; search: boolean; lang: Lang }) {
+  const { concern, decision } = m, card = localizeCard(m.card, lang), ui = UI[lang];
   return (
     <div className="gd-card">
       <p>{card.intro}</p>
       <h3>{card.title}</h3>
       <ol>{card.steps.map(s => <li key={s}>{s}</li>)}</ol>
-      <p className="gd-source">Source: <a href={card.source.url} target="_blank" rel="noreferrer">{card.source.name}</a> · checked {CHECKED_ON}</p>
+      <p className="gd-source">{ui.source} <a href={card.source.url} target="_blank" rel="noreferrer">{card.source.name}</a> · checked {CHECKED_ON}</p>
       {search && <TrustedQuotes topic={card.id} />}
       {concern && (
         <div className="gd-concern">
-          <p>It sounds like a lot right now. Talking to a person can really help.</p>
-          <button className="ui-btn primary" onClick={onReach}>Talk to someone</button>
+          <p>{ui.concern}</p>
+          <button className="ui-btn primary" onClick={onReach}>{ui.talk}</button>
         </div>
       )}
-      {card.next && <div className="gd-next">{card.next.map(id => <button key={id} className="ui-chip" onClick={() => onTopic(id)}>{byId(id)?.title}</button>)}</div>}
+      {card.next && <div className="gd-next">{card.next.map(id => <button key={id} className="ui-chip" onClick={() => onTopic(id)}>{cardIn(id, lang)?.title}</button>)}</div>}
       {decision && <HowChecked decision={decision} />}
     </div>
   );
@@ -108,7 +115,8 @@ function Card({ m, onTopic, onReach, search }: { m: Extract<Msg, { kind: 'card' 
 export function GuidePage({ header, petName, onReach, onCrisis, onFriends }: {
   header: ReactNode; petName: string; onReach: () => void; onCrisis: (l: SafetyLevel) => void; onFriends?: () => void;
 }) {
-  const [msgs, setMsgs] = useState<Msg[]>([{ id: 0, who: 'pet', kind: 'text', text: `Hi, I’m ${petName}. Tell me how you’re feeling, by typing or tapping the mic. I only share tips from trusted health sources, and I always show where they’re from.` }]);
+  const lang = useLanguage(), ui = UI[lang];
+  const [msgs, setMsgs] = useState<Msg[]>([{ id: 0, who: 'pet', kind: 'say', say: 'welcome' }]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState(false);
@@ -124,15 +132,17 @@ export function GuidePage({ header, petName, onReach, onCrisis, onFriends }: {
   useEffect(() => { fetch('/api/classify/status').then(r => (r.ok ? r.json() : { judges: [] })).then(j => setJudges(Array.isArray(j.judges) ? j.judges : [])).catch(() => setJudges([])); }, []);
 
   const push = (...m: Msg[]) => setMsgs(x => [...x, ...m]);
-  const say = (t: string) => { if (readAloud) speak(t); };
-  const showCard = (card: GuideCard, concern: boolean, decision?: Decision) => {
+  const say = (t: string, l: Lang = lang) => { if (readAloud) speak(t, l); };
+  const chip = (id: string) => (lang === 'en' ? byId(id)?.chip : ui.topics[id] ?? cardIn(id, lang)?.title) ?? id;
+  const showCard = (card: GuideCard, concern: boolean, decision?: Decision, l: Lang = lang) => {
     push({ id: nextId++, who: 'pet', kind: 'card', card, concern, decision });
-    say(`${card.intro} ${card.steps.join(' ')}`);
+    const c = localizeCard(card, l);
+    say(`${c.intro} ${c.steps.join(' ')}`, l);
   };
   const showTopic = (id: string, label?: string) => {
     const c = byId(id);
     if (!c) return;
-    push({ id: nextId++, who: 'me', text: label ?? c.chip });
+    push({ id: nextId++, who: 'me', text: label ?? chip(id) });
     showCard(c, false);
   };
 
@@ -141,22 +151,25 @@ export function GuidePage({ header, petName, onReach, onCrisis, onFriends }: {
     if (!t || busy) return;
     setText(''); setBusy(true);
     push({ id: nextId++, who: 'me', text: t, voice });
+    // Reply in the language they wrote in (stays put for Singlish, dialect or a word or two).
+    const wrote = detectLanguage(t), l: Lang = wrote ?? lang, u = UI[l];
+    if (wrote && wrote !== lang) setLanguage(wrote);
     try {
       const local = localVotes(t);
       // Safety first: a crisis on-device never waits for (or goes to) the cloud.
       const early = decide(local);
-      if (early.kind === 'handoff') { onCrisis('crisis'); push({ id: nextId++, who: 'pet', kind: 'handoff', decision: early }); say('What you said matters. Please talk to a person now. People are ready to listen.'); return; }
+      if (early.kind === 'handoff') { onCrisis('crisis'); push({ id: nextId++, who: 'pet', kind: 'handoff', decision: early }); say(l === 'en' ? 'What you said matters. Please talk to a person now. People are ready to listen.' : u.handoffBody, l); return; }
       const small = smallTalk(t);
-      if (small && !early.votes.some(v => v.topic)) { const r = SMALL_REPLY[small](petName); push({ id: nextId++, who: 'pet', kind: 'text', text: r }); say(r); return; }
+      if (small && !early.votes.some(v => v.topic)) { const r = l !== 'en' && small === 'greeting' ? u.hello : SMALL_REPLY[small](petName); push({ id: nextId++, who: 'pet', kind: 'text', text: r }); say(r, l); return; }
       const cloud = useCloud && judges.length ? await cloudVotes(t) : [];
       const d = decide([...local, ...cloud]);
-      if (d.kind === 'handoff') { onCrisis('crisis'); push({ id: nextId++, who: 'pet', kind: 'handoff', decision: d }); say('What you said matters. Please talk to a person now.'); }
-      else if (d.kind === 'card') showCard(byId(d.id)!, d.concern, d);
+      if (d.kind === 'handoff') { onCrisis('crisis'); push({ id: nextId++, who: 'pet', kind: 'handoff', decision: d }); say(l === 'en' ? 'What you said matters. Please talk to a person now.' : u.handoffBody, l); }
+      else if (d.kind === 'card') showCard(byId(d.id)!, d.concern, d, l);
       else {
         // No votes at all: still offer the closest checked topics, so there's always a next step.
         const options = d.options.length ? d.options : rank(t).filter(r => r.score >= 0.8).slice(0, 3).map(r => r.id);
         push({ id: nextId++, who: 'pet', kind: 'unsure', options, decision: d });
-        say('I want to get this right, so I won’t guess. Did you mean one of these?');
+        say(l === 'en' ? 'I want to get this right, so I won’t guess. Did you mean one of these?' : u.unsure, l);
       }
     } finally { setBusy(false); }
   };
@@ -164,41 +177,49 @@ export function GuidePage({ header, petName, onReach, onCrisis, onFriends }: {
   return (
     <div className="ui-stack gd-page">
       {header}
-      <p className="gd-banner"><strong>Not a counsellor.</strong> Tips come only from the NHS, WHO and Singapore’s Ministry of Health, with the source shown. In an emergency, call 995. In crisis, call SOS on 1767.</p>
-      <div className="gd-thread" aria-live="polite">
+      <div className="ui-seg gd-lang" role="radiogroup" aria-label={ui.language}>
+        {(Object.keys(LANGS) as Lang[]).map(l => (
+          <button key={l} lang={l} role="radio" aria-checked={lang === l} className={`ui-seg-btn ${lang === l ? 'on' : ''}`} onClick={() => setLanguage(l)}>{LANGS[l]}</button>
+        ))}
+      </div>
+      <p className="gd-banner" lang={lang}>{lang === 'en'
+        ? <><strong>Not a counsellor.</strong> Tips come only from the NHS, WHO and Singapore’s Ministry of Health, with the source shown. In an emergency, call 995. In crisis, call SOS on 1767.</>
+        : <><strong>{ui.bannerStrong}</strong> {ui.banner} SOS 1767.</>}</p>
+      <div className="gd-thread" aria-live="polite" lang={lang}>
         {msgs.map(m => (
           <div key={m.id} className={`gd-msg ${m.who}`}>
             {m.who === 'me' ? <p className="gd-bubble">{m.voice && <span className="gd-voice" aria-label="Said aloud">🎤 </span>}{m.text}</p>
               : m.kind === 'text' ? <p className="gd-bubble">{m.text}</p>
+              : m.kind === 'say' ? <p className="gd-bubble">{lang === 'en' ? `Hi, I’m ${petName}. Tell me how you’re feeling, by typing or tapping the mic. I only share tips from trusted health sources, and I always show where they’re from.` : ui.welcome(petName)}</p>
               : m.kind === 'handoff' ? (
                 <div className="gd-card gd-handoff">
-                  <h3>Let’s get you to a person</h3>
-                  <p>What you said matters, and it’s more than I should help with. People are ready to talk right now, any time.</p>
+                  <h3>{ui.handoffTitle}</h3>
+                  <p>{ui.handoffBody}</p>
                   <div className="gd-actions">
                     <a className="ui-btn primary lg" href="tel:1767">Call SOS 1767</a>
                     <a className="ui-btn lg" href="tel:1771">Call mindline 1771</a>
-                    <button className="ui-btn ghost lg" onClick={onReach}>More options</button>
+                    <button className="ui-btn ghost lg" onClick={onReach}>{ui.handoffButton}</button>
                   </div>
                   {m.decision && <HowChecked decision={m.decision} />}
                 </div>
               ) : m.kind === 'unsure' ? (
                 <div className="gd-card">
-                  <p>I want to get this right, and I’d rather not guess.{m.options.length ? ' Did you mean one of these?' : ' Could you tell me a bit more, or pick a topic below?'}</p>
-                  {m.options.length > 0 && <div className="gd-next">{m.options.map(id => <button key={id} className="ui-chip" onClick={() => showTopic(id)}>{byId(id)?.chip}</button>)}</div>}
-                  <div className="gd-next"><button className="ui-chip" onClick={onReach}>Talk to a person</button>{onFriends && <button className="ui-chip" onClick={onFriends}>Call a friend</button>}</div>
+                  <p>{lang === 'en' ? `I want to get this right, and I’d rather not guess.${m.options.length ? ' Did you mean one of these?' : ' Could you tell me a bit more, or pick a topic below?'}` : ui.unsure}</p>
+                  {m.options.length > 0 && <div className="gd-next">{m.options.map(id => <button key={id} className="ui-chip" onClick={() => showTopic(id)}>{chip(id)}</button>)}</div>}
+                  <div className="gd-next"><button className="ui-chip" onClick={onReach}>{ui.talk}</button>{onFriends && <button className="ui-chip" onClick={onFriends}>Call a friend</button>}</div>
                   <HowChecked decision={m.decision} />
                 </div>
-              ) : <Card m={m} onTopic={id => showTopic(id, byId(id)?.title)} onReach={onReach} search={search} />}
+              ) : <Card m={m} onTopic={id => showTopic(id, cardIn(id, lang)?.title)} onReach={onReach} search={search} lang={lang} />}
           </div>
         ))}
         {busy && <div className="gd-msg pet"><p className="gd-bubble gd-typing" aria-label="Checking">•••</p></div>}
         <div ref={end} />
       </div>
-      <div className="gd-topics">{TOPICS.map(id => <button key={id} className="ui-chip" onClick={() => showTopic(id)}>{byId(id)?.chip}</button>)}</div>
-      <form className="gd-ask" onSubmit={e => { e.preventDefault(); ask(text); }}>
-        <label className="sr-only" htmlFor="gd-in">How are you feeling?</label>
-        <input id="gd-in" value={text} onChange={e => setText(e.target.value)} placeholder="How are you feeling?" maxLength={300} autoComplete="off" />
-        <button className="ui-btn primary" disabled={!text.trim() || busy}>Send</button>
+      <div className="gd-topics" lang={lang}>{TOPICS.map(id => <button key={id} className="ui-chip" onClick={() => showTopic(id)}>{chip(id)}</button>)}</div>
+      <form className="gd-ask" onSubmit={e => { e.preventDefault(); ask(text); }} lang={lang}>
+        <label className="sr-only" htmlFor="gd-in">{ui.placeholder}</label>
+        <input id="gd-in" value={text} onChange={e => setText(e.target.value)} placeholder={ui.placeholder} maxLength={300} autoComplete="off" />
+        <button className="ui-btn primary" disabled={!text.trim() || busy}>{ui.ask}</button>
       </form>
       <div className="gd-tools">
         {/* Voice: on-device Whisper. What you said appears as your message, then gets the same checks as typing. */}
@@ -208,7 +229,7 @@ export function GuidePage({ header, petName, onReach, onCrisis, onFriends }: {
           <label className="gd-toggle"><input type="checkbox" checked={useCloud} onChange={e => setUseCloud(e.target.checked)} /> Smarter understanding with {judges.join(', ')} <span className="gd-small">(sends your message, not your name, to these AI services)</span></label>
         )}
       </div>
-      <p className="gd-small gd-privacy">{useCloud ? 'Your message goes to the AI services above only to pick a topic. Nothing is saved.' : 'Your words stay on this device. Nothing you type or say here is saved or sent.'}</p>
+      <p className="gd-small gd-privacy" lang={lang}>{useCloud ? 'Your message goes to the AI services above only to pick a topic. Nothing is saved.' : lang === 'en' ? 'Your words stay on this device. Nothing you type or say here is saved or sent.' : ui.privacy}</p>
     </div>
   );
 }

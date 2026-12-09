@@ -38,6 +38,10 @@ import {
 } from './icons';
 import './theme.css';
 import { useScrollEffects, useScrollReveal } from './motion';
+import { opensCheckIn } from '../reminder/reminder';
+import { useDailyReminder } from '../reminder/reminderStore';
+import { ReminderSettings } from '../reminder/ReminderSettings';
+import { TextSizeRow } from '../a11y/TextSizePicker';
 import { IdlePet } from './IdlePet';
 
 // Screens most visits never open: downloaded the first time they're shown.
@@ -78,7 +82,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
   const face = useExpressionStream();
   useSmileChime(face.frames);
   useEffect(() => { initDrawn(); }, []);
-  const [screen, setScreen] = useState<Screen>('home');
+  const [screen, setScreen] = useState<Screen>(() => (opensCheckIn(location.search) ? 'checkin' : 'home')); // ?checkin: from a reminder
   const [entries, setEntries] = useState<CheckInEntry[]>(() => load('entries', []));
   const [safetyFlag, setSafetyFlag] = useState<SafetyLevel>('ok');
   const trend = useMemo(() => computeTrend(entries), [entries]);
@@ -118,6 +122,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
   const cameraOn = face.status !== 'idle' && face.status !== 'error';
   const checkedInToday = entries.some(e => e.date === today());
   const todayEntry = entries.find(e => e.date === today());
+  useDailyReminder(checkedInToday, () => navigate('checkin'));
   // Small daily ticks (Finch-style): remembered for today only.
   const [ticks, setTicks] = useState<Record<string, string>>(() => load('ticks', {}));
   const tick = (k: string) => { const t = { ...ticks, [k]: today() }; setTicks(t); save('ticks', t); };
@@ -236,7 +241,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
           <div className="ui-stack">
             {header('Call as your avatar', 'friends')}
             {/* A friend call opens in its own private room and joins by itself. */}
-            <Suspense fallback={<p className="ui-muted">Loading…</p>}><CallRoom key={callRoom ?? 'manual'} source={face.frames} cameraStatus={face.status} initialRoom={callRoom ?? undefined} autoJoin={!!callRoom} /></Suspense>
+            <Suspense fallback={<p className="ui-muted">Loading…</p>}><CallRoom key={callRoom ?? 'manual'} source={face.frames} cameraStatus={face.status} initialRoom={callRoom ?? undefined} autoJoin={!!callRoom} entries={entries} /></Suspense>
           </div>
         )}
         {screen === 'reach' && <div className="ui-stack">{header('Reach out')}<ReachOut level={level} onCallAsPet={() => navigate('friends')} onSafe={() => setSafetyFlag('ok')} /></div>}
@@ -568,6 +573,7 @@ function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHist
       </section>
       <section className="set-group">
         <h2>Look and sound</h2>
+        <TextSizeRow />
         <div className="set-row">
           <div><strong>Avatar style</strong><span>Flat drawing or soft 3D.</span></div>
           <div className="ui-seg" role="group" aria-label="Avatar style">
@@ -580,6 +586,7 @@ function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHist
           <SmileSoundToggle />
         </div>
       </section>
+      <ReminderSettings />
       {privacy}
       <section className="set-group">
         <h2>Demo</h2>

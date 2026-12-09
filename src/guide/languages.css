@@ -1,0 +1,6 @@
+/* P5 add-on: the guide's language picker. Four buttons share the row and wrap on the narrowest phones. */
+.ui .gd-lang { display: flex; flex-wrap: wrap; justify-self: stretch; border-radius: 22px; }
+.ui .gd-lang .ui-seg-btn { flex: 1 1 auto; min-width: 0; padding: 0 12px; font-size: 16px; }
+
+/* Chinese breaks between any two characters, so a short "Send" label could split onto two lines. */
+.ui .gd-ask .ui-btn { white-space: nowrap; }
