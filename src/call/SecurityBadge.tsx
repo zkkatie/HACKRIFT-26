@@ -16,7 +16,9 @@ export function SecurityBadge({ read, state }: { read: () => Promise<CallSecurit
   const p2p = state === 'p2p' && sec.media.encrypted;
   const relayed = state === 'relay';
   const ok = p2p || (relayed && sec.relay === 'aes-gcm');
-  const label = p2p ? 'End-to-end encrypted' : relayed ? (sec.relay === 'aes-gcm' ? 'Encrypted (relay)' : 'Not encrypted') : 'Securing…';
+  // Honest labels: "direct and encrypted" is what the connection proves. Ruling out a middleman needs the
+  // safety code to match on both screens, so the badge says so instead of claiming it.
+  const label = p2p ? 'Encrypted, direct' : relayed ? (sec.relay === 'aes-gcm' ? 'Encrypted (via server)' : 'Not encrypted') : 'Securing…';
   return (
     <span className={`sec-badge ${ok ? 'ok' : relayed ? 'warn' : ''}`}>
       <button type="button" className="sec-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -25,8 +27,14 @@ export function SecurityBadge({ read, state }: { read: () => Promise<CallSecurit
       </button>
       {open && (
         <span className="sec-detail" role="note">
-          <span>Voice and expressions: {sec.media.encrypted ? `${sec.media.protocol ?? 'DTLS'}-SRTP${sec.media.cipher ? `, ${sec.media.cipher}` : ''}. Only the two of you can decrypt it.` : 'not connected directly yet.'}</span>
-          <span>Fallback through the server: {sec.relay === 'aes-gcm' ? 'sealed with AES-256-GCM from your room code. The server only sees scrambled data and a hash of the room.' : 'not sealed (open the app on https to turn this on).'}</span>
+          <span>Voice and expressions: {sec.media.encrypted ? `${sec.media.protocol ?? 'DTLS'}-SRTP${sec.media.cipher ? `, ${sec.media.cipher}` : ''}, straight between your two devices.` : 'not connected directly yet.'}</span>
+          {sec.safetyCode && (
+            <span className="sec-code">
+              <b>Safety code: <span className="sec-emoji">{sec.safetyCode}</span></b>
+              Ask the other person to read theirs. Same emoji = only the two of you can decrypt this call. Different = hang up: someone may be in the middle.
+            </span>
+          )}
+          <span>Fallback through the server: {sec.relay === 'aes-gcm' ? 'sealed with AES-256-GCM using a key from your room code. Keep the code between the two of you: anyone who has it could unseal these.' : 'not sealed (open the app on https to turn this on).'}</span>
           <span>Link to the server: {sec.signalling === 'tls' ? 'TLS (https).' : sec.signalling === 'local' ? 'this computer only.' : 'plain http. Use the https address.'}</span>
           <span>No video is ever sent. Your camera is turned into expression numbers on this device.</span>
         </span>

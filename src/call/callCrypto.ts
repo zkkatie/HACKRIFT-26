@@ -1,8 +1,12 @@
 // Extra protection on top of WebRTC's built-in encryption.
-// - Audio and the direct (P2P) data channel are always encrypted by WebRTC itself (DTLS-SRTP). Nothing to add.
-// - The server never sees your room code: it only gets a one-way hash of it.
+// - Audio and the direct (P2P) data channel are always encrypted by WebRTC itself (DTLS-SRTP).
+// - What that alone does NOT cover: the call server passes each side's encryption fingerprint along, so a
+//   dishonest server could swap them and sit in the middle. The SAFETY CODE closes that gap: both devices
+//   turn the two fingerprints into the same 6 emoji. If both people see the same emoji, nobody is in the middle.
+// - The server gets a slow one-way hash of the room code, not the code itself.
 // - If the direct connection fails and expressions go through the server ("relay"), they are sealed with
-//   AES-GCM using a key derived from the room code, so the server only forwards ciphertext.
+//   AES-GCM using a key derived from the room code. Anyone who knows the room code could read those, so
+//   keep it between the two of you. (Friend calls pass the room name through the server when ringing.)
 // Needs a secure page (https or localhost). On plain http it falls back to the old behaviour.
 
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -16,8 +20,10 @@ export const canEncrypt = () => !!subtle();
 export async function roomId(room: string): Promise<string> {
   const s = subtle();
   if (!s) return room;
-  const h = new Uint8Array(await s.digest('SHA-256', enc.encode(`mirrorpet-room-v1:${room}`)));
-  return 'h' + [...h.slice(0, 16)].map(x => x.toString(16).padStart(2, '0')).join('');
+  // Slow on purpose (PBKDF2, 100k rounds): short room codes can't be cheaply guessed back from this.
+  const base = await s.importKey('raw', enc.encode(room), 'PBKDF2', false, ['deriveBits']);
+  const h = new Uint8Array(await s.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('mirrorpet-room-v2'), iterations: 100_000 }, base, 128));
+  return 'h' + [...h].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
 export async function relayKey(room: string): Promise<CryptoKey | null> {
@@ -47,6 +53,8 @@ export async function open(key: CryptoKey, sealed: unknown): Promise<unknown> {
 }
 
 export interface CallSecurity {
+  /** 6 emoji both people can compare to rule out anyone in the middle. Undefined until connected directly. */
+  safetyCode?: string;
   /** WebRTC transport: audio + direct data channel. */
   media: { encrypted: boolean; protocol?: string; cipher?: string };
   /** Expressions through the server when P2P fails. */
@@ -70,3 +78,31 @@ export async function mediaSecurity(pc: RTCPeerConnection | null): Promise<CallS
 
 export const signallingSecurity = (): CallSecurity['signalling'] =>
   location.protocol === 'https:' ? 'tls' : /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? 'local' : 'plain';
+
+// 64 easy-to-say emoji. 6 of them = 36 bits: a middleman would need billions of tries to fake a match live.
+const SAFETY_EMOJI = [...'🐶🐱🐭🐹🐰🦊🐻🐼🐨🐯🦁🐮🐷🐸🐵🐔🐧🐦🐤🦆🦉🐴🦄🐝🐛🦋🐌🐞🐢🐍🐙🦀🐠🐬🐳🦈🌵🌲🌻🌹🍄🌙⭐🔥🌈⛄🍎🍌🍉🍇🍓🍒🍍🥕🌽🍩🍪🎂🍕⚽🎈🎁🔑🚲'];
+
+/** The DTLS fingerprint from a session description (the thing a middleman would have to swap). */
+export const fingerprintOf = (sdp: string | undefined) => sdp?.match(/a=fingerprint:\S+ ([0-9A-Fa-f:]+)/)?.[1]?.toUpperCase();
+
+/**
+ * Same 6 emoji on both devices when they are really talking to each other. Sorting makes it the same on
+ * both sides; if a server swapped fingerprints, each side would hash a different pair and see different emoji.
+ */
+export async function safetyCode(localSdp: string | undefined, remoteSdp: string | undefined): Promise<string | undefined> {
+  const a = fingerprintOf(localSdp), b = fingerprintOf(remoteSdp), s = subtle();
+  if (!a || !b || !s) return undefined;
+  const h = new Uint8Array(await s.digest('SHA-256', enc.encode(`mirrorpet-safety-v1|${[a, b].sort().join('|')}`)));
+  let bits = 0n;
+  for (const x of h.slice(0, 5)) bits = (bits << 8n) | BigInt(x);
+  const out: string[] = [];
+  for (let i = 0; i < 6; i++) out.push(SAFETY_EMOJI[Number((bits >> BigInt(34 - i * 6)) & 63n)]);
+  return out.join(' ');
+}
+
+/** Room codes from the secure random generator (not Math.random). */
+export function randomInt(max: number): number {
+  const x = new Uint32Array(1);
+  crypto.getRandomValues(x);
+  return x[0] % max;
+}

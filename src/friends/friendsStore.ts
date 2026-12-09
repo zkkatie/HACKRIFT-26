@@ -1,4 +1,5 @@
 // Friends live on this device. A friend is just a handle like "mei#4821" plus a name you gave them.
+import { randomInt } from '../call/callCrypto';
 import { useSyncExternalStore } from 'react';
 import { load, save } from '../storage';
 
@@ -67,10 +68,10 @@ export function removeFriend(handle: string) {
 
 export function clearFriendsCache() { profile = undefined; friends = undefined; emit(); }
 
-/** A private room name both friends can derive. Unguessable enough for a demo. */
-export const friendRoom = () => `f-${Math.random().toString(36).slice(2, 10)}`;
+/** A private room name for a friend call: 96 random bits from the secure generator. */
+export const friendRoom = () => `f-${[...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('')}`;
 
 const WORDS = ['sunny', 'mochi', 'kopi', 'pandan', 'orchid', 'mango', 'otter', 'merlion', 'durian', 'lantern', 'breeze', 'pebble'];
-/** A short code people can read out loud, like "mochi-4821". */
-export const roomCode = () => `${WORDS[Math.floor(Math.random() * WORDS.length)]}-${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`;
+/** A code people can read out loud, like "mochi-otter-4821-73" (secure random, about 22 bits). */
+export const roomCode = () => `${WORDS[randomInt(WORDS.length)]}-${WORDS[randomInt(WORDS.length)]}-${String(randomInt(10000)).padStart(4, '0')}-${String(randomInt(100)).padStart(2, '0')}`;
 export const cleanRoom = (raw: string) => raw.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '').slice(0, 40);

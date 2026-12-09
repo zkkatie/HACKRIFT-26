@@ -2,7 +2,7 @@
 // If the P2P data channel isn't open (bad wifi / firewall), frames go through the signalling server instead.
 import type { CallMessage } from '../contracts';
 import { readCallMessage, type ValidatedCallMessage } from './messages';
-import { mediaSecurity, open, relayKey, roomId, seal, signallingSecurity, type CallSecurity } from './callCrypto';
+import { mediaSecurity, open, relayKey, roomId, safetyCode, seal, signallingSecurity, type CallSecurity } from './callCrypto';
 
 export type CallState = 'idle' | 'waiting' | 'connecting' | 'p2p' | 'relay' | 'ended' | 'error';
 
@@ -208,7 +208,10 @@ export function startPetCall(o: Options) {
     },
     /** What is encrypted right now, read from the live connection. */
     async security(): Promise<CallSecurity> {
-      return { media: await mediaSecurity(pc), relay: key ? 'aes-gcm' : 'plain', signalling: signallingSecurity() };
+      return {
+        media: await mediaSecurity(pc), relay: key ? 'aes-gcm' : 'plain', signalling: signallingSecurity(),
+        safetyCode: pc ? await safetyCode(pc.localDescription?.sdp, pc.remoteDescription?.sdp) : undefined,
+      };
     },
     setMuted(value: boolean) {
       muted = value;
