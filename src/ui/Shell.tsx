@@ -236,7 +236,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
           <div className="ui-stack">
             {header('Call as your avatar', 'friends')}
             {/* A friend call opens in its own private room and joins by itself. */}
-            <Suspense fallback={<p className="ui-muted">Loading…</p>}><CallRoom key={callRoom ?? 'manual'} source={face.frames} cameraStatus={face.status} initialRoom={callRoom ?? undefined} autoJoin={!!callRoom} /></Suspense>
+            <Suspense fallback={<p className="ui-muted">Loading…</p>}><CallRoom key={callRoom ?? 'manual'} source={face.frames} cameraStatus={face.status} initialRoom={callRoom ?? undefined} autoJoin={!!callRoom} entries={entries} /></Suspense>
           </div>
         )}
         {screen === 'reach' && <div className="ui-stack">{header('Reach out')}<ReachOut level={level} onCallAsPet={() => navigate('friends')} onSafe={() => setSafetyFlag('ok')} /></div>}

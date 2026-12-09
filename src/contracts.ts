@@ -88,4 +88,6 @@ export type CallMessage =
   | { type: 'hello'; role: 'pet' | 'listener'; name: string }
   | { type: 'bye' }
   // P1 add-on: what my pet looks like (duck or custom character). Receivers must validate it.
-  | { type: 'look'; look: unknown };
+  | { type: 'look'; look: unknown }
+  // P5 add-on: "share my week" (null = stopped sharing). Only sent while the user chooses to share.
+  | { type: 'week'; week: import('./share/weekSummary').WeekSummary | null };

@@ -38,6 +38,7 @@ const FLOWS: [string, string][] = [
   ['Check-ins and notes', 'Never leave. Stored only in this browser.'],
   ['Voice notes', 'Turned into text on this device by a speech AI, then the recording is deleted. The speech model is downloaded once (from this app or Hugging Face); your voice is never uploaded.'],
   ['Calls', 'Voice travels directly between callers. The call server connects the room and can relay pet expressions and appearance. It does not relay audio.'],
+  ['Your week summary', 'Only if you switch on "Share my week" in a call: your daily mood and energy, how the week compares with your usual, and your notes only if you tick them. It goes to that person only and stops when you switch it off.'],
   ['Safety checks', 'Run on this device. Nobody is notified automatically.'],
 ];
 

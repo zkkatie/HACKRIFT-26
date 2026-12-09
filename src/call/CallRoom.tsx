@@ -1,6 +1,6 @@
 // P4: join a call as your pet (client) or as the listener (counsellor / friend view).
 import { useEffect, useRef, useState } from 'react';
-import { NEUTRAL_FRAME } from '../contracts';
+import { NEUTRAL_FRAME, type CheckInEntry } from '../contracts';
 import { PetView as Pet, TrackedPet, useMyLook } from '../pet3d/PetView';
 import type { PetLook } from '../pet3d/avatarConfig';
 import { startPetCall, type CallState } from './petCall';
@@ -9,6 +9,8 @@ import { createExpressionStore, useExpressionFrame, type ExpressionSource } from
 import type { StreamStatus } from '../face/useExpressionStream';
 import { micHelp } from './micHelp';
 import { SecurityBadge } from './SecurityBadge';
+import { ShareWeekPanel, WeekCard, useWeekShare } from '../share/ShareWeek';
+import type { WeekSummary } from '../share/weekSummary';
 import {
   createVoice, loadNoiseFilter, loadVoicePreset, saveNoiseFilter, saveVoicePreset, startVoiceTest, MAX_TEST_SECONDS, VOICE_PRESETS, type VoiceHandle, type VoicePreset,
 } from '../voice/voiceDisguise';
@@ -20,7 +22,11 @@ interface Props {
   initialRoom?: string;
   /** Join straight away, used when a friend call was accepted. */
   autoJoin?: boolean;
+  /** Your check-ins, for "share my week" (P5). Leave out to hide sharing. */
+  entries?: CheckInEntry[];
 }
+
+const NO_ENTRIES: CheckInEntry[] = [];
 
 const SEND_EVERY_MS = 1000 / 30;
 const inCallNow = (s: CallState) => s === 'p2p' || s === 'relay';
@@ -36,7 +42,7 @@ function OwnPet({ source, shared, connected }: { source: ExpressionSource; share
     <p className="muted small">{sent.t ? 'You (what they see)' : 'Your preview'}</p></div>;
 }
 
-export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props) {
+export function CallRoom({ source, cameraStatus, initialRoom, autoJoin, entries }: Props) {
   const [room, setRoom] = useState(initialRoom ?? 'demo');
   const [role, setRole] = useState<'pet' | 'listener'>('pet');
   const [state, setState] = useState<CallState>('idle');
@@ -49,6 +55,9 @@ export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props)
   // What the other side's pet looks like (they send it when the call connects). Default: purple duck.
   const [remoteLook, setRemoteLook] = useState<PetLook | null | undefined>(undefined);
   const myLook = useMyLook();
+  // Share my week (P5): what I choose to share, and what the other side shared with me.
+  const share = useWeekShare(entries ?? NO_ENTRIES);
+  const [theirWeek, setTheirWeek] = useState<WeekSummary | null>(null);
   const [muted, setMuted] = useState(false);
   const call = useRef<ReturnType<typeof startPetCall> | null>(null);
   const [readSecurity] = useState(() => () => call.current?.security());
@@ -119,12 +128,12 @@ export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props)
         setState(s); setDetail(d);
         if (s === 'waiting' || s === 'ended' || s === 'error') {
           lastRemoteTime.current = -1;
-          remote.publish(NEUTRAL_FRAME); setRemoteLook(undefined); shared.publish(NEUTRAL_FRAME);
+          remote.publish(NEUTRAL_FRAME); setRemoteLook(undefined); setTheirWeek(null); shared.publish(NEUTRAL_FRAME);
           setCallMic('Waiting for audio setup'); setAudioPlaying(false);
           if (audio.current) audio.current.srcObject = null;
         }
         if (s === 'ended' || s === 'error' || retryTimer.current) call.current = null;
-        if (s === 'ended') { cancelRetry(); retries.current = 0; }
+        if (s === 'ended') { cancelRetry(); retries.current = 0; share.setSharing(false); } // sharing is per call: ask again next time
       },
       onMessage: m => {
         if (m.type === 'frame' && m.frame.t > lastRemoteTime.current) {
@@ -132,7 +141,8 @@ export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props)
           remote.publish(m.frame);
         }
         if (m.type === 'look') setRemoteLook(m.look);
-        if (m.type === 'bye') { remote.publish(NEUTRAL_FRAME); setRemoteLook(undefined); }
+        if (m.type === 'week') setTheirWeek(m.week);
+        if (m.type === 'bye') { remote.publish(NEUTRAL_FRAME); setRemoteLook(undefined); setTheirWeek(null); share.setSharing(false); }
       },
       onRemoteAudio: s => { if (audio.current) audio.current.srcObject = s; },
     });
@@ -166,6 +176,15 @@ export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props)
     const id = setInterval(send, 3000); // cheap resend in case the first one was dropped
     return () => clearInterval(id);
   }, [role, state, JSON.stringify(myLook)]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Share my week: send the summary (or null once sharing stops), resent like the look because the data channel can drop messages.
+  useEffect(() => {
+    if (role !== 'pet' || !['p2p', 'relay'].includes(state)) return;
+    const send = () => call.current?.send({ type: 'week', week: share.outgoing });
+    send();
+    const id = setInterval(send, 3000);
+    return () => clearInterval(id);
+  }, [role, state, share.outgoing]);
 
   joinRef.current = join;
   // Friend calls: join once on open. Runs after joinRef is set, so the first render's join is used.
@@ -277,6 +296,7 @@ export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props)
         <span className="muted small">Changed on this device, before it's sent.</span>
       </div>
       {voiceNote && <p className="muted small">{voiceNote}</p>}
+      {role === 'pet' && entries && <ShareWeekPanel share={share} connected={connected} />}
       {state === 'error' && <p className="error">{detail}</p>}
       {state === 'connecting' && detail && <p className="muted small" role="status">{detail}</p>}
       <div className="call-stage">
@@ -286,6 +306,7 @@ export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props)
           <p className="muted small">{role === 'pet' ? 'Other side' : remoteLook?.kind === 'avatar' ? remoteLook.avatar.name : 'Their pet'}</p>
         </div>
       </div>
+      {theirWeek && <WeekCard week={theirWeek} title="They shared their week" />}
       {/* Cues: the listener sees the other person's cues; the pet side sees exactly what is shared about them. */}
       {connected && role !== 'pet' && <TrackedCues source={remote} title="Their cues" />}
       {connected && role === 'pet' && <TrackedCues source={shared} title="What they can see about you" />}

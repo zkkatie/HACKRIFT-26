@@ -83,3 +83,4 @@ docs/
 2. Check-ins live in localStorage only. **Privacy → Delete all my data** wipes them.
 3. The crisis filter is deterministic and local, and it runs before any AI.
 4. Nobody is alerted automatically. Safety routing only shows options; the user chooses.
+5. **Share my week** is off by default, goes only to the person in that call, and switches off when the call ends.
