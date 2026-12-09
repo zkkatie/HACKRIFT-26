@@ -47,7 +47,12 @@ function loadCalibration(key: string): Calibration | null {
   const full = c ? { ...NO_CALIBRATION, ...c } : null; // older saves lack the newer fields
   return plausibleCalibration(full) ? full : null;
 }
-const MIN_CALIBRATION_FRAMES = 10; // ~1/3 of the window must actually see a face
+const MIN_CALIBRATION_FRAMES = 10; // a solid neutral face needs ~10 readings
+// Slow phones (3–6 fps) can't fit 10 readings into 1.5 s, which used to make calibration retry forever
+// (and read "looking away" the whole time). So keep collecting past 1.5 s until there are enough
+// readings, up to this long, and accept a smaller sample if that's all the device can do.
+const CALIBRATE_MAX_MS = 5000;
+const MIN_CALIBRATION_FRAMES_SLOW = 5;
 
 export type StreamStatus = 'idle' | 'loading' | 'live' | 'mock' | 'replay' | 'error';
 
@@ -116,7 +121,7 @@ export function useExpressionStream() {
   const tuningRef = useRef<FaceTuning>(tuning);
   const liveRef = useRef(false); // calibration only runs on a real camera
   // Raw frames collected while calibrating; null when not calibrating.
-  const collectRef = useRef<{ until: number; frames: ExpressionFrame[]; auto: boolean } | null>(null);
+  const collectRef = useRef<{ until: number; deadline: number; frames: ExpressionFrame[]; auto: boolean } | null>(null);
 
   // Recording + clips
   const [clips, setClips] = useState<Clip[]>(loadClips);
@@ -126,7 +131,8 @@ export function useExpressionStream() {
 
   /** Record the user's neutral face for ~1.5 s. Ask them to look at the screen normally. */
   const calibrate = useCallback((auto = false) => {
-    collectRef.current = { until: performance.now() + CALIBRATE_MS, frames: [], auto };
+    const now = performance.now();
+    collectRef.current = { until: now + CALIBRATE_MS, deadline: now + CALIBRATE_MAX_MS, frames: [], auto };
     setCalibrating(true);
   }, []);
 
@@ -386,10 +392,10 @@ export function useExpressionStream() {
           calibrate(true);
         }
         const col = collectRef.current;
-        if (col && ts >= col.until) {
+        if (col && ts >= col.until && (col.frames.length >= MIN_CALIBRATION_FRAMES || ts >= col.deadline)) {
           collectRef.current = null;
           setCalibrating(false);
-          if (col.frames.length >= MIN_CALIBRATION_FRAMES) {
+          if (col.frames.length >= MIN_CALIBRATION_FRAMES_SLOW) {
             const c = computeCalibration(col.frames);
             if (plausibleCalibration(c) || badCalibrations >= 2) {
               calibRef.current = c;
