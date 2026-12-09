@@ -40,6 +40,7 @@ export const RULES: Rule[] = [
   concern('en', 'numb', /\bfeel(?:ing)?\s+(?:so\s+|really\s+|very\s+)?(?:empty|numb)\b/),
   concern('en', 'no-one-cares', /\bno\s*(?:one|body)\s+(?:cares|understands|would\s+(?:care|notice|miss\s+me))\b/),
   concern('en', 'cant-cope', /\bcan'?t\s+(?:cope|go\s+on|take\s+(?:it|this)(?:\s+any\s*more)?)\b/),
+  concern('en', 'buay-tahan', /\b(?:buay|cannot|can'?t)\s*tahan\b/), // Singlish / Hokkien: "can't take it"
   concern('en', 'burden', /\b(?:i'?m|i\s+am|feel(?:ing)?\s+like)\s+a\s+burden\b/),
   concern('en', 'give-up', /\bgive\s+up\s+on\s+(?:life|everything)\b/),
 
@@ -52,8 +53,9 @@ export const RULES: Rule[] = [
 
   // Chinese (simplified + traditional)
   crisis('zh', 'zisha', /自杀|自殺|轻生|輕生|割腕|伤害自己|傷害自己/),
-  crisis('zh', 'xiangsi', /想死|不想活|活不下去|结束(?:自己的)?生命|結束(?:自己的)?生命/),
-  concern('zh', 'gudu', /孤独|孤獨|寂寞|绝望|絕望|撑不下去|撐不下去|没有人在乎|沒有人在乎/),
+  crisis('zh', 'xiangsi', /想死|不想活|活不下去|结束(?:自己的)?生命|結束(?:自己的)?生命|死了算了/),
+  crisis('zh', 'yue-xiangsi', /唔想活|唔想再活|唔想生存|死咗算/), // Cantonese
+  concern('zh', 'gudu', /孤独|孤獨|孤单|孤單|寂寞|绝望|絕望|撑不下去|撐不下去|没有人在乎|沒有人在乎|冇人理我/),
 
   // Tamil
   crisis('ta', 'tharkolai', /தற்கொலை|சாக\s*வேண்டும்/),

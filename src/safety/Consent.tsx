@@ -7,6 +7,7 @@ import { sanitizeReminder, timeLabel } from '../reminder/reminder';
 import { TEXT_SIZES, applyTextSize, sanitizeTextSize, useTextSize } from '../a11y/textSize';
 import { useReminder } from '../reminder/reminderStore';
 import { TextSizePicker } from '../a11y/TextSizePicker';
+import { LANGS, sanitizeLang } from '../guide/languages';
 import './safety.css';
 
 export function Consent({ onAccept }: { onAccept: () => void }) {
@@ -54,6 +55,7 @@ function describeItem(key: string, value: unknown): string {
     case 'consent': return `Consent: given ${new Date((value as { at: string }).at).toLocaleDateString()}`;
     case 'region': return `Helpline country: ${PACKS[value as Region]?.name ?? String(value)}`;
     case 'textSize': return `Text size: ${TEXT_SIZES[sanitizeTextSize(value)].label}`;
+    case 'language': { const l = sanitizeLang(value); return `Guide language: ${l ? LANGS[l] : String(value)}`; }
     case 'reminder': { const r = sanitizeReminder(value); return `Daily reminder: ${r.on ? `on at ${timeLabel(r.time)}` : 'off'}`; }
     default: return `Setting: ${key}`;
   }
