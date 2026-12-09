@@ -16,3 +16,16 @@ describe('computeTrend', () => {
     expect(computeTrend(steady).status).toBe('steady');
   });
 });
+
+import { usualRange, computeTrend as trend2 } from './baseline';
+describe('usualRange and learning message', () => {
+  it('has no range until there is a baseline', () => {
+    expect(usualRange([])).toBeNull();
+    expect(trend2([]).reasons[0]).toMatch(/After 8 days/);
+  });
+  it('gives a sensible band for the demo history', () => {
+    const r = usualRange(mockHistory())!;
+    expect(r.lo).toBeLessThan(r.mean);
+    expect(r.hi).toBeGreaterThan(r.mean);
+  });
+});

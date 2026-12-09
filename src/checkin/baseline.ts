@@ -21,7 +21,12 @@ export function computeTrend(entries: CheckInEntry[]): TrendResult {
   const base = sorted.slice(0, -RECENT_DAYS).slice(-BASELINE_WINDOW);
 
   if (base.length < MIN_BASELINE_DAYS || recent.length < RECENT_DAYS) {
-    return { status: 'not-enough-data', z: 0, reasons: [`Still learning what's normal for you (${sorted.length} day(s) so far).`], daysOfData: sorted.length };
+    const need = MIN_BASELINE_DAYS + RECENT_DAYS;
+    const n = sorted.length;
+    const msg = n === 0
+      ? `Do a check-in each day. After ${need} days it knows what's normal for you.`
+      : `Still learning what's normal for you: ${n} of ${need} check-ins so far.`;
+    return { status: 'not-enough-data', z: 0, reasons: [msg], daysOfData: n };
   }
 
   const baseScores = base.map(composite);
@@ -52,4 +57,17 @@ export function computeTrend(entries: CheckInEntry[]): TrendResult {
   const status = z <= -2 ? 'much-lower' : z <= -1 ? 'lower' : 'steady';
   if (status === 'steady') reasons.splice(0, reasons.length, 'Pretty close to your usual.');
   return { status, z, reasons, daysOfData: sorted.length };
+}
+
+/**
+ * The "usual range" the chart shades: your baseline average, give or take 1.5 normal-day swings (SD).
+ * 1.5 rather than 1 so ordinary off days aren't flagged; only clear dips fall below it.
+ */
+export function usualRange(entries: CheckInEntry[]): { lo: number; hi: number; mean: number } | null {
+  const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
+  const base = sorted.slice(0, -RECENT_DAYS).slice(-BASELINE_WINDOW);
+  if (base.length < MIN_BASELINE_DAYS) return null;
+  const scores = base.map(composite);
+  const m = mean(scores), s = Math.max(sd(scores), 0.05);
+  return { lo: Math.max(0, m - 1.5 * s), hi: Math.min(1, m + 1.5 * s), mean: m };
 }
