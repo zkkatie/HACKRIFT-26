@@ -1,4 +1,4 @@
-/* Mirrorpet UI theme — pastel blue, calm, built for older eyes and hands.
+/* Alter UI theme — pastel blue, calm, built for older eyes and hands.
    Everything is scoped under .ui so the classic layout (?classic) and teammates' CSS stay untouched.
    Type: Fraunces (display, warm and human) + Atkinson Hyperlegible (body, designed for low vision). */
 @import url('https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap');
@@ -926,4 +926,24 @@
 @media (max-width: 1023px) {
   .gd-side { position: sticky; top: 64px; z-index: 4; grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 10px;
     padding: 4px 14px; border-radius: 20px; background: rgba(255, 255, 255, .88); backdrop-filter: blur(6px); box-shadow: var(--shadow); }
+}
+
+/* First-run welcome: language and country, big and easy to tap. */
+.welcome { max-width: 560px; margin: 24px auto; padding: 28px 24px; display: grid; gap: 12px; text-align: center; border-radius: 28px; background: rgba(255, 255, 255, .8); box-shadow: var(--shadow); }
+.welcome h1 { margin: 0; font-size: 30px; }
+.welcome h2 { margin: 12px 0 0; font-size: 19px; }
+.welcome-pet { justify-self: center; width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #a9cbee 70%); position: relative; }
+.welcome-pet::before, .welcome-pet::after { content: ''; position: absolute; top: 26px; width: 8px; height: 11px; border-radius: 50%; background: #2b2330; }
+.welcome-pet::before { left: 22px; } .welcome-pet::after { right: 22px; }
+.welcome-why { margin: 0; color: var(--ui-muted, #667085); font-size: 15px; }
+.welcome-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ui .welcome-opt { min-height: 56px; padding: 10px; border-radius: 18px; border: 2px solid var(--blue-200, #bcd3ee); background: #fff; font: inherit; font-size: 18px; font-weight: 700; color: inherit; cursor: pointer; }
+.ui .welcome-opt.on { border-color: var(--primary) !important; background: var(--primary) !important; color: #fff !important; }
+.welcome-go { margin-top: 10px; justify-self: center; min-width: 220px; }
+
+/* Picked numbers (check-in mood/energy) and picked voice: filled, so the choice is obvious. */
+.ui .scale button.on, .ui .scale button.on:hover, .ui .st-voice .ui-chip.on, .ui .st-voice .ui-chip.on:hover {
+  /* !important: the app-wide plain-button rule above is very specific and would repaint it white. */
+  background: var(--primary) !important; border-color: var(--primary) !important; color: #fff !important; font-weight: 800;
+  box-shadow: 0 4px 12px rgba(52, 100, 154, .28); transform: scale(1.06);
 }

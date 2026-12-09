@@ -70,7 +70,7 @@ export function weekAsText(w: WeekSummary): string {
   const byDate = new Map(w.days.map(d => [d.date, d]));
   const row = (pick: (d: WeekDay) => number) => weekDates(w).map(date => `${weekday(date)} ${byDate.has(date) ? pick(byDate.get(date)!) : '-'}`).join(' · ');
   return [
-    `My week on Mirrorpet (${dateRange(w)})`,
+    `My week on Alter (${dateRange(w)})`,
     `Check-ins: ${w.days.length} of ${DAYS} days`,
     `Mood (1-5): ${row(d => d.mood)}`,
     `Energy (1-5): ${row(d => d.energy)}`,

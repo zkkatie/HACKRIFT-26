@@ -18,14 +18,14 @@ export function ReminderSettings() {
   const downloadCalendar = () => {
     const ics = calendarInvite(r.time, checkinUrl(`${location.origin}${location.pathname}`));
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
-    Object.assign(document.createElement('a'), { href: url, download: 'mirrorpet-check-in.ics' }).click();
+    Object.assign(document.createElement('a'), { href: url, download: 'alter-check-in.ics' }).click();
     URL.revokeObjectURL(url);
   };
 
   const status =
     permission === 'unsupported' ? "This browser can't show notifications. Use the calendar option below instead."
     : permission === 'denied' ? "Notifications are blocked for this site. Allow them in your browser's site settings, or use the calendar option below."
-    : r.on ? `At ${timeLabel(r.time)}, while Mirrorpet is open in a tab or installed as an app.`
+    : r.on ? `At ${timeLabel(r.time)}, while Alter is open in a tab or installed as an app.`
     : "A gentle nudge, only on days you haven't checked in.";
 
   return (
@@ -43,7 +43,7 @@ export function ReminderSettings() {
         <input type="time" aria-label="Reminder time" value={r.time} onChange={e => e.target.value && update({ time: e.target.value })} />
       </div>
       <div className="set-row">
-        <div><strong>Add to my calendar</strong><span>Every day at {timeLabel(r.time)}, even when Mirrorpet is closed. The file holds only the time and a link.</span></div>
+        <div><strong>Add to my calendar</strong><span>Every day at {timeLabel(r.time)}, even when Alter is closed. The file holds only the time and a link.</span></div>
         <button className="ui-btn" onClick={downloadCalendar}>Download</button>
       </div>
     </section>

@@ -4,3 +4,4 @@
 
 /* Chinese breaks between any two characters, so a short "Send" label could split onto two lines. */
 .ui .gd-ask .ui-btn { white-space: nowrap; }
+.ui .set-lang { flex-wrap: nowrap; }

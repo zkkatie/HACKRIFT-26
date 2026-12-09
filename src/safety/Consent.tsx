@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { deleteAllData, readAllData } from '../storage';
 import { ContactLink } from './ReachOut';
-import { PACKS, detectRegion, type Region } from './resources';
+import { PACKS, myRegion, type Region } from './resources';
 import { sanitizeReminder, timeLabel } from '../reminder/reminder';
 import { TEXT_SIZES, applyTextSize, sanitizeTextSize, useTextSize } from '../a11y/textSize';
 import { useReminder } from '../reminder/reminderStore';
@@ -12,7 +12,7 @@ import './safety.css';
 
 export function Consent({ onAccept }: { onAccept: () => void }) {
   const [agreed, setAgreed] = useState(false);
-  const pack = PACKS[detectRegion()];
+  const pack = PACKS[myRegion()];
   const helpline = pack.resources.find(r => r.crisis)?.contacts[0];
 
   return (
@@ -109,7 +109,7 @@ export function PrivacySettings({ onDeleted }: { onDeleted: () => void }) {
         </div>
       ) : (
         <div className="row">
-          <button disabled={!keys.length} onClick={() => downloadJson(readAllData(), 'mirrorpet-data.json')}>Export my data</button>
+          <button disabled={!keys.length} onClick={() => downloadJson(readAllData(), 'alter-data.json')}>Export my data</button>
           <button className="danger" disabled={!keys.length} onClick={() => setConfirming(true)}>Delete all my data</button>
         </div>
       )}

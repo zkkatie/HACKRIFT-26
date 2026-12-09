@@ -14,7 +14,7 @@ describe('app manifest (what makes the site installable)', () => {
   const file = (src: string) => `public${src}`;
 
   it('opens full screen as its own app', () => {
-    expect(manifest).toMatchObject({ name: 'Mirrorpet', start_url: '/', scope: '/', display: 'standalone' });
+    expect(manifest).toMatchObject({ name: 'Alter', start_url: '/', scope: '/', display: 'standalone' });
   });
   it('has the icon sizes browsers require, and every icon exists', () => {
     const sizes = manifest.icons.map((i: { sizes: string }) => i.sizes);

@@ -1,5 +1,5 @@
-// Mirrorpet on Cloudflare: the built app + the call/friends server (a Durable Object) + trusted search,
-// on one https address like https://mirrorpet.<your-account>.workers.dev. Free plan is enough for a demo.
+// Alter on Cloudflare: the built app + the call/friends server (a Durable Object) + trusted search,
+// on one https address like https://alter.<your-account>.workers.dev. Free plan is enough for a demo.
 //   npm run cf:dev      try it locally (http://localhost:8787)
 //   npm run cf:deploy   publish (first time: npx wrangler login)
 //   npx wrangler secret put TAVILY_API_KEY -c cloudflare/wrangler.jsonc   (optional, for trusted search)

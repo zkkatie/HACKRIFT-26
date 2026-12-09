@@ -54,17 +54,17 @@ const icsStamp = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d
 export function calendarInvite(time: string, appUrl: string, now = new Date()): string {
   const start = `${localDay(now).replace(/-/g, '')}T${time.replace(':', '')}00`;
   return [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mirrorpet//Daily check-in//EN', 'CALSCALE:GREGORIAN',
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Alter//Daily check-in//EN', 'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
     'UID:mirrorpet-daily-checkin',
     `DTSTAMP:${icsStamp(now)}`,
     `DTSTART:${start}`,
     'DURATION:PT5M',
     'RRULE:FREQ=DAILY',
-    `SUMMARY:${icsText('Mirrorpet check-in (30 seconds)')}`,
-    `DESCRIPTION:${icsText(`How are you, really? Open Mirrorpet: ${appUrl}`)}`,
+    `SUMMARY:${icsText('Alter check-in (30 seconds)')}`,
+    `DESCRIPTION:${icsText(`How are you, really? Open Alter: ${appUrl}`)}`,
     `URL:${appUrl}`,
-    'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText('Mirrorpet check-in')}`, 'TRIGGER:PT0M', 'END:VALARM',
+    'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText('Alter check-in')}`, 'TRIGGER:PT0M', 'END:VALARM',
     'END:VEVENT', 'END:VCALENDAR', '',
   ].join('\r\n');
 }

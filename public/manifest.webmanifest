@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Mirrorpet",
-  "short_name": "Mirrorpet",
+  "name": "Alter",
+  "short_name": "Alter",
   "description": "Your pet is you. A 30-second daily check-in, and calls where people see your pet, never your face.",
   "start_url": "/",
   "scope": "/",

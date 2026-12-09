@@ -59,7 +59,7 @@ function Clips({ face }: { face: ExpressionStream }) {
     if (!file) return;
     if (file.size > MAX_CLIP_BYTES) { setMsg('That clip is too large (3 MB max)'); return; }
     const clip = await file.text().then(parseClip).catch(() => null);
-    if (clip) { face.addClip(clip); setMsg(`Loaded "${clip.name}"`); } else setMsg('That file is not a Mirrorpet clip');
+    if (clip) { face.addClip(clip); setMsg(`Loaded "${clip.name}"`); } else setMsg('That file is not a Alter clip');
   };
   return (
     <div className="fd-clips">

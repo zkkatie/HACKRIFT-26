@@ -1,6 +1,7 @@
 // P5: who to reach out to, as per-country packs. Singapore is the pilot; adding a country is adding a pack.
 // SG facts checked Dec 2026 against the `source` page on each entry. Wait times are not published by
 // any of these services, so `wait` describes how you get through, never a number we can't back up.
+import { load } from '../storage';
 
 export type Tier = 'friend' | 'counsellor' | 'helpline';
 
@@ -18,7 +19,7 @@ export interface Resource {
   cost: string;
   wait: string;
   contacts: Contact[];
-  petCall?: boolean;     // can happen inside Mirrorpet as a pet call
+  petCall?: boolean;     // can happen inside Alter as a pet call
   crisis?: boolean;      // shown first, as big buttons, in a crisis
   source?: string;       // where cost / hours were checked
 }
@@ -137,4 +138,10 @@ const TIMEZONE_REGION: [RegExp, Region][] = [
 export function detectRegion(): Region {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
   return TIMEZONE_REGION.find(([re]) => re.test(tz))?.[1] ?? 'INTL';
+}
+
+/** The country the person picked (on the welcome screen or in Settings), else the best guess. */
+export function myRegion(): Region {
+  const r = load<string>('region', '');
+  return Object.hasOwn(PACKS, r) ? (r as Region) : detectRegion();
 }

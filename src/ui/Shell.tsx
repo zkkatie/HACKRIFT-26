@@ -16,7 +16,7 @@ import { mockHistory } from '../checkin/mockHistory';
 import { ReachOut } from '../safety/ReachOut';
 import { PrivacySettings } from '../safety/Consent';
 import { routeLevel } from '../safety/routing';
-import { PACKS, detectRegion } from '../safety/resources';
+import { PACKS, myRegion } from '../safety/resources';
 import { ContactLink } from '../safety/ReachOut';
 import { DrawnPet } from '../drawn/DrawnPet';
 import { generateRig } from '../creator/generate';
@@ -43,6 +43,7 @@ import { InstallBanner, InstallSettings } from '../platform/Install';
 import { useDailyReminder } from '../reminder/reminderStore';
 import { ReminderSettings } from '../reminder/ReminderSettings';
 import { TextSizeRow } from '../a11y/TextSizePicker';
+import { CountryRow, LanguageRow } from '../guide/LanguageRow';
 import { IdlePet } from './IdlePet';
 
 // Screens most visits never open: downloaded the first time they're shown.
@@ -407,7 +408,7 @@ function HomePage(p: {
   done: { talk: boolean; week: boolean }; doneCount: number; go: Go;
 }) {
   const ref = useReveal();
-  const pack = PACKS[detectRegion()];
+  const pack = PACKS[myRegion()];
   const helplines = pack.resources.filter(r => r.tier === 'helpline').slice(0, 2);
   const presetRigs = useMemo(() => PRESETS.slice(0, 5).map(c => ({ c, rig: generateRig(c) })), []);
   const still = { ...NEUTRAL_FRAME, faceFound: true, smile: 0.5 };
@@ -577,6 +578,8 @@ function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHist
       </section>
       <section className="set-group">
         <h2>Look and sound</h2>
+        <LanguageRow />
+        <CountryRow />
         <TextSizeRow />
         <div className="set-row">
           <div><strong>Avatar style</strong><span>Flat drawing or soft 3D.</span></div>
@@ -610,10 +613,6 @@ function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHist
         <div className="set-row">
           <div><strong>Preview a result</strong><span>Shows the result card for a heavy day, without saving anything.</span></div>
           <button className="ui-btn" onClick={onPreviewResult}>Show</button>
-        </div>
-        <div className="set-row">
-          <div><strong>Classic layout</strong><span>The first version of the app. Press <kbd>d</kbd> for the face debug panel.</span></div>
-          <a className="ui-btn ghost" href="?classic">Open</a>
         </div>
       </section>
     </div>

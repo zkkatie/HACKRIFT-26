@@ -22,7 +22,7 @@ import { load, save } from './storage';
 
 type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'privacy' | 'character';
 
-export default function Mirrorpet({ onDeleted }: { onDeleted: () => void }) {
+export default function Alter({ onDeleted }: { onDeleted: () => void }) {
   const face = useExpressionStream();
   useSmileChime(face.frames);
   const [screen, setScreen] = useState<Screen>('home');
@@ -53,7 +53,7 @@ export default function Mirrorpet({ onDeleted }: { onDeleted: () => void }) {
   return (
     <main>
       <header>
-        <h1>Mirrorpet</h1>
+        <h1>Alter</h1>
         <nav>{nav.map(([id, label]) => (
           <button key={id} className={screen === id ? 'on' : ''} aria-current={screen === id ? 'page' : undefined}
             // On phones the nav scrolls sideways: keep the current tab in view.

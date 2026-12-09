@@ -1,4 +1,4 @@
-// Mirrorpet service worker: makes repeat visits fast and lets the app run with no internet.
+// Alter service worker: makes repeat visits fast and lets the app run with no internet.
 //
 // - Tracking models and wasm (/mediapipe/, ~19 MB), the speech model and runtime (/models/, /ort/) and the
 //   voice worklet: cache-first. Downloaded once,
@@ -58,7 +58,7 @@ async function networkFirst(request) {
   }
 }
 
-// Daily reminder tapped (P5): bring Mirrorpet forward on its check-in, or open it there if it's closed.
+// Daily reminder tapped (P5): bring Alter forward on its check-in, or open it there if it's closed.
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   event.waitUntil((async () => {

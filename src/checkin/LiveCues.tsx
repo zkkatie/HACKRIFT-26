@@ -1,6 +1,6 @@
 // Shown during the check-in: what the camera is noticing right now, in plain words.
 // Same signals the check-in saves (smile, looking away, face movement, head down, blinks), so people can SEE
-// that their own face, against their own usual, is what Mirrorpet learns from. Nothing is recorded or sent.
+// that their own face, against their own usual, is what Alter learns from. Nothing is recorded or sent.
 import { useEffect, useRef, useState } from 'react';
 import type { ExpressionFrame } from '../contracts';
 import { BlinkTracker } from '../face/blinks';

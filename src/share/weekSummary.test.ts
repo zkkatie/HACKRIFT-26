@@ -56,7 +56,7 @@ describe('firstPerson', () => {
 describe('weekAsText', () => {
   it('reads well for someone outside the app, with gaps shown as "-"', () => {
     const text = weekAsText(buildWeekSummary(history(), { today: TODAY }));
-    expect(text).toMatch(/^My week on Mirrorpet/);
+    expect(text).toMatch(/^My week on Alter/);
     expect(text).toMatch(/Check-ins: 6 of 7 days/);
     expect(text).toMatch(/Mood \(1-5\):.* -$/m); // today has no check-in yet
     expect(text).not.toMatch(/My notes/);

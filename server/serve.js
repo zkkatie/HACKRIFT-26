@@ -61,4 +61,4 @@ server.on('upgrade', (req, socket, head) => {
   up.on('error', end); socket.on('error', end);
 });
 
-server.listen(PORT, () => console.log(`[serve] Mirrorpet on http://localhost:${PORT}  (friends + calls on /signal)`));
+server.listen(PORT, () => console.log(`[serve] Alter on http://localhost:${PORT}  (friends + calls on /signal)`));

@@ -1,7 +1,7 @@
 <task>
-Review Mirrorpet on the face-tracking branch for HackRift 2026. First, reproduce and fix the reported blank screen. Then review the critical demo flows for correctness, performance, privacy, and reliability. Implement confirmed, focused fixes and rank larger improvements for follow-up.
+Review Alter on the face-tracking branch for HackRift 2026. First, reproduce and fix the reported blank screen. Then review the critical demo flows for correctness, performance, privacy, and reliability. Implement confirmed, focused fixes and rank larger improvements for follow-up.
 
-Mirrorpet uses React, TypeScript, Vite, Three.js, and MediaPipe. Webcam tracking drives a 2D or 3D avatar on-device. Users can do a daily check-in and join a WebRTC voice call as their avatar. The call shares avatar data and observable non-verbal cues. The listener sees a cue summary and the camera user sees what is shared.
+Alter uses React, TypeScript, Vite, Three.js, and MediaPipe. Webcam tracking drives a 2D or 3D avatar on-device. Users can do a daily check-in and join a WebRTC voice call as their avatar. The call shares avatar data and observable non-verbal cues. The listener sees a cue summary and the camera user sees what is shared.
 </task>
 
 <startup>

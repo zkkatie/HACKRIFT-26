@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import type { SafetyLevel } from '../contracts';
 import { load, save } from '../storage';
-import { PACKS, detectRegion, type Contact, type Region, type Resource, type ResourcePack } from './resources';
+import { PACKS, myRegion, type Contact, type Region, type Resource, type ResourcePack } from './resources';
 import { ROUTE_REASON, rankResources } from './routing';
 import './safety.css';
 
@@ -13,7 +13,7 @@ interface Props {
 }
 
 export function ReachOut({ level, onCallAsPet, onSafe }: Props) {
-  const [region, setRegion] = useState<Region>(() => load('region', detectRegion()));
+  const [region, setRegion] = useState<Region>(myRegion);
   const pack = PACKS[region];
   const pickRegion = (r: Region) => { setRegion(r); save('region', r); };
 
