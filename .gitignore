@@ -5,3 +5,5 @@ dist
 *.log
 *.tsbuildinfo
 public/mediapipe/wasm
+public/ort
+public/models

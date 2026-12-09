@@ -36,6 +36,7 @@ export function Consent({ onAccept }: { onAccept: () => void }) {
 const FLOWS: [string, string][] = [
   ['Camera video', 'Never leaves. It is turned into expression numbers on this device.'],
   ['Check-ins and notes', 'Never leave. Stored only in this browser.'],
+  ['Voice notes', 'Turned into text on this device by a speech AI, then the recording is deleted. The speech model is downloaded once (from this app or Hugging Face); your voice is never uploaded.'],
   ['Calls', 'Voice travels directly between callers. The call server connects the room and can relay pet expressions and appearance. It does not relay audio.'],
   ['Safety checks', 'Run on this device. Nobody is notified automatically.'],
 ];
