@@ -40,6 +40,7 @@ import {
   IconArrow, IconBack, IconBrush, IconCall, IconCamera, IconCheckin, IconHelp, IconHistory, IconHome, IconMe, IconMic, IconPeople, IconSettings,
 } from './icons';
 import './theme.css';
+import { useScrollEffects, useScrollReveal } from './motion';
 
 type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'me' | 'settings' | 'friends' | 'guide' | 'result';
 
@@ -100,6 +101,8 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
 
   const wide = useWide();
   const petName = usePetName();
+  useScrollEffects();
+  useScrollReveal('.ui-main', screen);
   // Friends: presence and ringing run app-wide so a call can reach you on any screen.
   const profile = useProfile();
   const friends = useFriends();
@@ -162,7 +165,8 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
         </nav>
       )}
 
-      <div className="ui-main">
+      <div className="scroll-line" aria-hidden="true" />
+      <div className="ui-main" key={screen}>
         {screen !== 'home' && !wide && (
           <header className="ui-top">
             {!wide && <div className="ui-brand"><span className="ui-logo" aria-hidden="true" />Mirrorpet</div>}
