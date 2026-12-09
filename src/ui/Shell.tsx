@@ -38,7 +38,8 @@ import {
 } from './icons';
 import './theme.css';
 import { useScrollEffects, useScrollReveal } from './motion';
-import { opensCheckIn } from '../reminder/reminder';
+import { clearLaunchParams, launchAction, type LaunchAction } from '../platform/launch';
+import { InstallBanner, InstallSettings } from '../platform/Install';
 import { useDailyReminder } from '../reminder/reminderStore';
 import { ReminderSettings } from '../reminder/ReminderSettings';
 import { TextSizeRow } from '../a11y/TextSizePicker';
@@ -77,14 +78,19 @@ const greeting = () => {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+const LAUNCH_SCREEN: Record<LaunchAction, Screen> = { checkin: 'checkin', help: 'reach', friends: 'friends' };
+
 export function Shell({ onDeleted }: { onDeleted: () => void }) {
   // ---- same state and safety routing as the classic App (keep in sync with App.tsx) -------------
   const face = useExpressionStream();
   useSmileChime(face.frames);
   useEffect(() => { initDrawn(); }, []);
-  const [screen, setScreen] = useState<Screen>(() => (opensCheckIn(location.search) ? 'checkin' : 'home')); // ?checkin: from a reminder
+  // Opened from a home-screen shortcut or a reminder (?checkin, ?help, ?friends): start on that screen.
+  const [launch] = useState(() => launchAction(location.search));
+  useEffect(clearLaunchParams, []);
+  const [screen, setScreen] = useState<Screen>(launch ? LAUNCH_SCREEN[launch] : 'home');
   const [entries, setEntries] = useState<CheckInEntry[]>(() => load('entries', []));
-  const [safetyFlag, setSafetyFlag] = useState<SafetyLevel>('ok');
+  const [safetyFlag, setSafetyFlag] = useState<SafetyLevel>(launch === 'help' ? 'crisis' : 'ok'); // "Help now" shortcut = the Help now button
   const trend = useMemo(() => computeTrend(entries), [entries]);
   const level = routeLevel(safetyFlag, trend.status);
   const suggestTalking = level !== 'ok' || trend.status === 'lower';
@@ -439,6 +445,8 @@ function HomePage(p: {
         </div>
       </section>
 
+      <InstallBanner />
+
       {/* ---------- Today ---------- */}
       <section className="hs rv" aria-labelledby="today-h">
         <div className="hs-head"><div><p className="hs-eyebrow">Today</p><h2 id="today-h">Your checklist</h2></div><span className="hs-meta">{p.doneCount} of 3 done</span></div>
@@ -587,6 +595,7 @@ function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHist
         </div>
       </section>
       <ReminderSettings />
+      <InstallSettings />
       {privacy}
       <section className="set-group">
         <h2>Demo</h2>

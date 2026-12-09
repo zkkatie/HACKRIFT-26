@@ -1,7 +1,7 @@
 // P5 add-on: reminder settings (stored on this device) and the hook that shows the reminder.
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { load, save } from '../storage';
-import { CHECKIN_PARAM, checkinUrl, isDue, localDay, opensCheckIn, sanitizeReminder, type Reminder } from './reminder';
+import { checkinUrl, isDue, localDay, sanitizeReminder, type Reminder } from './reminder';
 
 const KEY = 'reminder', EVENT = 'mirrorpet:reminder';
 export const OPEN_CHECKIN_MESSAGE = 'mirrorpet:open-checkin'; // sent by public/sw.js when a reminder is tapped
@@ -46,7 +46,7 @@ async function showReminder(onTap: () => void) {
 /**
  * Checks once a minute (cheap, and survives sleep and clock changes) and reminds at most once a day.
  * If the app is already in front of you, the home screen is the reminder, so no pop-up.
- * Also opens the check-in when a reminder is tapped or the app is opened with ?checkin.
+ * Also opens the check-in when a reminder is tapped (links like ?checkin are handled in platform/launch.ts).
  */
 export function useDailyReminder(checkedInToday: boolean, openCheckIn: () => void) {
   const reminder = useReminder();
@@ -54,11 +54,6 @@ export function useDailyReminder(checkedInToday: boolean, openCheckIn: () => voi
   latest.current = { checkedInToday, openCheckIn };
 
   useEffect(() => {
-    if (opensCheckIn(location.search)) { // the screen already opened on it; tidy the address so a refresh doesn't
-      const url = new URL(location.href);
-      url.searchParams.delete(CHECKIN_PARAM);
-      history.replaceState(history.state, '', url);
-    }
     const onMessage = (e: MessageEvent) => { if (e.data?.type === OPEN_CHECKIN_MESSAGE) latest.current.openCheckIn(); };
     navigator.serviceWorker?.addEventListener('message', onMessage);
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage);

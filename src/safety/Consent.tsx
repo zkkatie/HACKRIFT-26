@@ -56,6 +56,7 @@ function describeItem(key: string, value: unknown): string {
     case 'region': return `Helpline country: ${PACKS[value as Region]?.name ?? String(value)}`;
     case 'textSize': return `Text size: ${TEXT_SIZES[sanitizeTextSize(value)].label}`;
     case 'language': { const l = sanitizeLang(value); return `Guide language: ${l ? LANGS[l] : String(value)}`; }
+    case 'installHidden': return 'Install suggestion on the home page: hidden';
     case 'reminder': { const r = sanitizeReminder(value); return `Daily reminder: ${r.on ? `on at ${timeLabel(r.time)}` : 'off'}`; }
     default: return `Setting: ${key}`;
   }
