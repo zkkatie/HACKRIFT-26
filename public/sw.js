@@ -1,0 +1,72 @@
+// Mirrorpet service worker: makes repeat visits fast and lets the app run with no internet.
+//
+// - Tracking models and wasm (/mediapipe/, ~19 MB) and the voice worklet: cache-first. Downloaded once,
+//   then loaded from this device. These files are not renamed when they change, so bump VERSION
+//   whenever a model file is replaced.
+// - Built app files (/assets/, names include a content hash): cache-first.
+// - Pages: network-first, falling back to the cached copy when offline (production build only).
+// Nothing here sends data anywhere; it only keeps copies of the app's own files.
+const VERSION = 'v1';
+const MODELS = `mirrorpet-models-${VERSION}`;
+const APP = `mirrorpet-app-${VERSION}`;
+const shell = new URL(self.location.href).searchParams.get('shell') === '1';
+
+const root = () => new URL('./', self.registration.scope).href;
+
+// On install, save the main page and the files it links to. The first visit loads them before this worker
+// exists, so without this the app could not open offline.
+self.addEventListener('install', event => {
+  self.skipWaiting();
+  if (!shell) return;
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open(APP);
+      const res = await fetch(root(), { cache: 'no-cache' });
+      if (!res.ok) return;
+      const html = await res.clone().text();
+      await cache.put(root(), res);
+      const files = [...html.matchAll(/(?:src|href)="([^"]*\/assets\/[^"]+)"/g)].map(m => new URL(m[1], root()).href);
+      await cache.addAll(files);
+    } catch { /* offline at install time: the normal caching below still fills in later */ }
+  })());
+});
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) if (![MODELS, APP].includes(key)) await caches.delete(key);
+    await self.clients.claim();
+  })());
+});
+
+async function cacheFirst(cacheName, request) {
+  const cache = await caches.open(cacheName);
+  const hit = await cache.match(request);
+  if (hit) return hit;
+  const res = await fetch(request);
+  if (res.ok && res.status === 200) cache.put(request, res.clone());
+  return res;
+}
+
+async function networkFirst(request) {
+  const cache = await caches.open(APP);
+  try {
+    const res = await fetch(request);
+    if (res.ok) cache.put(request, res.clone());
+    return res;
+  } catch {
+    return (await cache.match(request, { ignoreSearch: true })) || (await cache.match(root())) || Response.error();
+  }
+}
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.includes('/mediapipe/') || url.pathname.includes('/voice/')) {
+    event.respondWith(cacheFirst(MODELS, req));
+  } else if (shell && url.pathname.includes('/assets/')) {
+    event.respondWith(cacheFirst(APP, req));
+  } else if (shell && req.mode === 'navigate') {
+    event.respondWith(networkFirst(req));
+  }
+});
