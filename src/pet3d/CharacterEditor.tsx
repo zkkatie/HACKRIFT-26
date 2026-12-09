@@ -47,7 +47,7 @@ export function CharacterEditor({ source, onDone }: { source: ExpressionSource; 
         anonymous; a character that looks like you is better for friends and demos.
       </p>
       <div className="ce-layout">
-        <div className="ce-preview"><TrackedPet source={source} size={260} look={{ kind: 'avatar', avatar: a }} /></div>
+        <div className="ce-preview"><TrackedPet source={source} size={260} showPresence={false} look={{ kind: 'avatar', avatar: a }} /></div>
         <div className="ce-controls">
           <div className="ce-row">
             <span className="ce-label">Start from</span>

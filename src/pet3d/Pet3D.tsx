@@ -12,6 +12,8 @@ import type { PetLook } from './avatarConfig';
 interface Props {
   frame: ExpressionFrame;
   paused?: boolean;
+  /** Nodded off: you've been out of view for a while. */
+  dozing?: boolean;
   size?: number;
   color?: string;
   /** Sleepy, dimmed pet when no face is detected / user looks away. */
@@ -24,10 +26,12 @@ function build(look: PetLook | undefined, color: string | undefined): Rig {
   return look?.kind === 'avatar' ? buildAvatar(look.avatar) : buildDuck(color);
 }
 
-export default function Pet3D({ frame, paused = false, size = 280, color, showPresence = true, look }: Props) {
+export default function Pet3D({ frame, paused = false, dozing = false, size = 280, color, showPresence = true, look }: Props) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const frameRef = useRef(frame);
   const awayRef = useRef(false);
+  const dozingRef = useRef(false);
+  dozingRef.current = dozing;
   const pausedRef = useRef(paused);
   const rendererControls = useRef<{ resume: () => void; resize: (size: number) => void } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -76,7 +80,7 @@ export default function Pet3D({ frame, paused = false, size = 280, color, showPr
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       animationTime += dt;
-      animate(rig, frameRef.current, awayRef.current, animationTime, 1 - Math.exp(-dt * 18));
+      animate(rig, frameRef.current, awayRef.current, animationTime, 1 - Math.exp(-dt * 18), dozingRef.current);
       draw();
       raf = requestAnimationFrame(loop);
     };
@@ -90,7 +94,7 @@ export default function Pet3D({ frame, paused = false, size = 280, color, showPr
       resize: nextSize => { renderer.setSize(nextSize, nextSize); draw(); },
     };
     renderer.domElement.addEventListener('webglcontextrestored', draw);
-    animate(rig, frameRef.current, awayRef.current, animationTime, 1);
+    animate(rig, frameRef.current, awayRef.current, animationTime, 1, dozingRef.current);
     draw();
     resume();
 

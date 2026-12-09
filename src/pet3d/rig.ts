@@ -98,7 +98,8 @@ export function addShadow(root: THREE.Group, y: number) {
 }
 
 /** Map one expression frame onto any rig. `k` is the per-frame easing (0..1). */
-export function animate(d: Rig, f: ExpressionFrame, away: boolean, t: number, k: number) {
+/** dozing: you've been gone a while, so the pet nods off (eyes shut, head drooping, slow breaths). */
+export function animate(d: Rig, f: ExpressionFrame, away: boolean, t: number, k: number, dozing = false) {
   const ease = (cur: number, target: number) => cur + (target - cur) * k;
   const g = f.gesture;
 
@@ -115,21 +116,22 @@ export function animate(d: Rig, f: ExpressionFrame, away: boolean, t: number, k:
   // Mirror-like: turn to your right -> face turns to screen right; tilt right -> top goes right.
   const missing = away && !f.faceFound;
   const yaw = missing ? 0 : clamp(f.headYaw, -0.7, 0.7);
-  const pitch = missing ? -0.25 : clamp(f.headPitch, -0.5, 0.5);
+  // Dozing: head droops and slowly bobs, like nodding off.
+  const pitch = dozing ? -0.42 + Math.sin(t * 0.9) * 0.05 : missing ? -0.25 : clamp(f.headPitch, -0.5, 0.5);
   const roll = missing ? 0.15 : clamp(f.headRoll, -0.6, 0.6);
   d.head.rotation.y = ease(d.head.rotation.y, yaw);
   d.head.rotation.x = ease(d.head.rotation.x, -pitch);
   d.head.rotation.z = ease(d.head.rotation.z, -roll);
   d.bodyGroup.rotation.y = ease(d.bodyGroup.rotation.y, yaw * 0.25);
-  d.bodyGroup.scale.y = 1 + Math.sin(t * 2.2) * 0.015; // breathing
+  d.bodyGroup.scale.y = dozing ? 1 + Math.sin(t * 1.1) * 0.03 : 1 + Math.sin(t * 2.2) * 0.015; // breathing (slow and deep when asleep)
 
   // Eyes: blink instantly; smiling squints them; sleepy when away
   const squint = 1 - f.smile * 0.5; // big smile = happy squint
   d.eyeL.g.scale.y = missing ? 0.25 : Math.max(0.08, (1 - f.blinkL * 0.92) * squint);
   d.eyeR.g.scale.y = missing ? 0.25 : Math.max(0.08, (1 - f.blinkR * 0.92) * squint);
-  // Shut eyes: hide the eyeball and show the lash line instead.
+  // Shut eyes: hide the eyeball and show the lash line instead (also when asleep).
   for (const [e, b] of [[d.eyeL, f.blinkL], [d.eyeR, f.blinkR]] as const) {
-    const shut = !missing && b > 0.6;
+    const shut = dozing || (!missing && b > 0.6);
     e.g.visible = !shut;
     if (e.lid) e.lid.visible = shut;
   }

@@ -81,6 +81,14 @@ describe('avatar motion', () => {
     expect(duck.eyeL.lid?.visible).toBe(true);
     expect(duck.eyeR.lid?.visible).toBe(false);
   });
+
+  it('nods off when dozing: both eyes shut and head drooped forward', () => {
+    const duck = buildDuck();
+    animate(duck, { ...neutral, faceFound: false }, true, 1, 1, true);
+    expect(duck.eyeL.lid?.visible).toBe(true);
+    expect(duck.eyeR.lid?.visible).toBe(true);
+    expect(duck.head.rotation.x).toBeGreaterThan(0.3); // -pitch: drooped forward
+  });
 });
 
 import { SmileTrigger } from './exaggerate';
