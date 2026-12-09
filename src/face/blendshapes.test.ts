@@ -211,3 +211,17 @@ describe('steadyAway', () => {
     expect(s.away).toBe(false);
   });
 });
+
+import { plausibleCalibration } from './blendshapes';
+describe('plausibleCalibration', () => {
+  const ok = { ...NO_CALIBRATION, yaw: 0.1, pitch: -0.3, roll: 0.05 };
+  it('accepts a normal resting face, including a phone held low (head tipped)', () => {
+    expect(plausibleCalibration(ok)).toBe(true);
+    expect(plausibleCalibration({ ...ok, pitch: 0.8 })).toBe(true);
+  });
+  it('rejects a broken neutral face that would make everything read "looking away"', () => {
+    expect(plausibleCalibration({ ...ok, pitch: -1.14 })).toBe(false);
+    expect(plausibleCalibration({ ...ok, yaw: Number.NaN })).toBe(false);
+    expect(plausibleCalibration(null)).toBe(false);
+  });
+});

@@ -155,6 +155,16 @@ export function computeCalibration(frames: ExpressionFrame[]): Calibration {
   };
 }
 
+/**
+ * A resting face is roughly facing the camera. A "neutral" more than ~40-50 degrees off was recorded during
+ * a glitch (or saved by an older, broken version) and would make every later reading look away. Reject it.
+ */
+export function plausibleCalibration(c: Partial<Calibration> | null | undefined): c is Calibration {
+  if (!c) return false;
+  const ok = (v: unknown, max: number) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= max;
+  return ok(c.yaw, 0.7) && ok(c.pitch, 0.9) && ok(c.roll, 0.6) && ok(c.gazeX ?? 0, 1) && ok(c.gazeY ?? 0, 1);
+}
+
 /** Re-scale v so the user's resting level reads 0 and full intensity still reads 1. */
 const rebase = (v: number, rest: number) => clamp((v - rest) / (1 - rest));
 

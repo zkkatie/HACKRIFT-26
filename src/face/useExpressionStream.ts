@@ -8,8 +8,7 @@ import { NEUTRAL_FRAME } from '../contracts';
 import { createExpressionStore } from './expressionStore';
 import { load, save } from '../storage';
 import {
-  applyCalibration, computeCalibration, ExpressionFilter, gazeTrust, INITIAL_AWAY, isLookingAway, NO_CALIBRATION,
-  steadyAway, toFrame, type Calibration,
+  applyCalibration, computeCalibration, ExpressionFilter, gazeTrust, INITIAL_AWAY, isLookingAway, NO_CALIBRATION, steadyAway, toFrame, type Calibration, plausibleCalibration,
 } from './blendshapes';
 import { DEFAULT_TUNING, loadTuning, saveTuning, type FaceTuning } from './tuning';
 import { measureLighting, type Lighting } from './lighting';
@@ -38,8 +37,16 @@ const POSE_EVERY = 3;            // arms every 3rd frame too, one frame after ge
 const LIGHT_CHECK_MS = 1000;
 const CALIBRATE_MS = 1500;       // how long to record the neutral face
 const AUTO_CALIBRATE_DELAY = 800; // let the camera's exposure settle first
-// v2: calibrations saved before the direction fixes are wrong, so start fresh.
-const CALIBRATION_KEY = 'face-calibration-v2';
+// v3: start fresh (some phones saved a broken neutral face while tracking was crashing).
+// Kept separately for upright (portrait) and sideways (landscape) video: a phone held upright sees your
+// face from a different angle than a laptop, so one neutral pose can't serve both.
+const calibrationKey = (portrait: boolean) => `face-calibration-v3-${portrait ? 'portrait' : 'landscape'}`;
+const guessPortrait = () => typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+function loadCalibration(key: string): Calibration | null {
+  const c = load<Partial<Calibration> | null>(key, null);
+  const full = c ? { ...NO_CALIBRATION, ...c } : null; // older saves lack the newer fields
+  return plausibleCalibration(full) ? full : null;
+}
 const MIN_CALIBRATION_FRAMES = 10; // ~1/3 of the window must actually see a face
 
 export type StreamStatus = 'idle' | 'loading' | 'live' | 'mock' | 'replay' | 'error';
@@ -98,9 +105,9 @@ export function useExpressionStream() {
   const [gestureStatus, setGestureStatus] = useState<'off' | 'loading' | 'on' | 'failed'>('off');
   const [calibrating, setCalibrating] = useState(false);
   const [calibration, setCalibration] = useState<Calibration | null>(() => {
-    const c = load<Partial<Calibration> | null>(CALIBRATION_KEY, null);
-    return c ? { ...NO_CALIBRATION, ...c } : null; // older saves lack the newer fields
+    return loadCalibration(calibrationKey(guessPortrait()));
   });
+  const calKeyRef = useRef(calibrationKey(guessPortrait()));
   const stopRef = useRef<() => void>(() => {});
   const startRef = useRef<() => void>(() => {});
   const lastAutoRestart = useRef(0);
@@ -134,7 +141,7 @@ export function useExpressionStream() {
       // The old neutral pose was measured with the old directions, so it no longer applies.
       calibRef.current = NO_CALIBRATION;
       setCalibration(null);
-      save<Calibration | null>(CALIBRATION_KEY, null);
+      save<Calibration | null>(calKeyRef.current, null);
       if (liveRef.current) calibrate();
     }
   }, [calibrate]);
@@ -144,7 +151,7 @@ export function useExpressionStream() {
   const resetCalibration = useCallback(() => {
     calibRef.current = NO_CALIBRATION;
     setCalibration(null);
-    save<Calibration | null>(CALIBRATION_KEY, null);
+    save<Calibration | null>(calKeyRef.current, null);
   }, []);
 
   const startMock = useCallback(() => {
@@ -238,6 +245,16 @@ export function useExpressionStream() {
       await playVideo(input, () => setError('Tap anywhere to start the camera.'), trackEvents.signal);
       setError(null);
       if (stopped) return;
+      // Now the real video shape is known: use the neutral face saved for this orientation (or make one).
+      {
+        const key = calibrationKey(input.videoHeight > input.videoWidth);
+        if (key !== calKeyRef.current) {
+          calKeyRef.current = key;
+          const c = loadCalibration(key);
+          calibRef.current = c ?? NO_CALIBRATION;
+          setCalibration(c);
+        }
+      }
       // iPhone: keep the GPU for the face model and the 3D pet; the extras run on the (fast) CPU, so Safari
       // doesn't run out of graphics memory with four GPU users at once.
       const ios = isIOS();
@@ -287,6 +304,7 @@ export function useExpressionStream() {
 
       const startedAt = performance.now();
       let autoCalibrated = calibRef.current !== NO_CALIBRATION;
+      let badCalibrations = 0;
       let prev = NEUTRAL_FRAME, away = INITIAL_AWAY;
       let frameNo = 0, lastLight = 0;
       let gesture: ExpressionFrame['gesture'];
@@ -373,9 +391,14 @@ export function useExpressionStream() {
           setCalibrating(false);
           if (col.frames.length >= MIN_CALIBRATION_FRAMES) {
             const c = computeCalibration(col.frames);
-            calibRef.current = c;
-            setCalibration(c);
-            save(CALIBRATION_KEY, c);
+            if (plausibleCalibration(c) || badCalibrations >= 2) {
+              calibRef.current = c;
+              setCalibration(c);
+              save(calKeyRef.current, c);
+            } else {
+              badCalibrations++;            // a glitchy moment: ignore it and try again shortly
+              autoCalibrated = false;
+            }
           } else if (col.auto) {
             autoCalibrated = false; // face was mostly missing; try again when it's back
           }
