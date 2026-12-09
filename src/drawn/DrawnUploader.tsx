@@ -8,6 +8,7 @@ import { importPicture } from './importPicture';
 import { usePetStyle } from '../pet3d/PetView';
 import { clearDrawn, saveDrawn, useDrawnRig, useHasCustomDrawing } from './drawnStore';
 import { importPsd, type ImportReport } from './importPsd';
+import { measureHead } from '../creator/headShape';
 const LAYER_HINTS = ['Body', 'L_hand', 'R_hand', 'L_eyewhite', 'R_eyewhite', 'L_blackpupil', 'R_blackpupil',
   'L_eyebrow', 'R_eyebrow', 'Smile', 'Frown', 'Mouth (optional)', 'Mouth_open (optional)', 'Pants', 'Pants Deco'];
 
@@ -23,12 +24,14 @@ export function useDrawingImport(onImported?: (rig: import('./types').DrawnRig) 
     try {
       if (/\.psd$/i.test(file.name)) {
         const r = await importPsd(file);
-        setReport(r);
-        await saveDrawn(r.rig);
-        onImported?.(r.rig);
+        const rig = { ...r.rig, head: (await measureHead(r.rig)) ?? undefined };
+        setReport({ ...r, rig });
+        await saveDrawn(rig);
+        onImported?.(rig);
       } else {
         // A single picture: no separate face parts, so it moves as one soft 3D shape.
-        const rig = await importPicture(file);
+        const pic = await importPicture(file);
+        const rig = { ...pic, head: (await measureHead(pic)) ?? undefined };
         setReport({ rig, matched: ['whole picture → body'], missing: [], ignored: [] });
         await saveDrawn(rig);
         set3D(true);

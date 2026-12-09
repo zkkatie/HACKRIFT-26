@@ -1,6 +1,6 @@
 // The Avatar screen ("Me"): upload your own picture/PSD at the top, or build an avatar below.
 // Whatever the preview shows is what Save applies, so the pet updates everywhere straight away.
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NEUTRAL_FRAME, type ExpressionFrame } from '../contracts';
 import { useExpressionFrame, type ExpressionSource } from '../face/expressionStore';
 import { exaggerate } from '../pet3d/exaggerate';
@@ -8,7 +8,9 @@ import { usePetStyle } from '../pet3d/PetView';
 import { DrawnPet } from '../drawn/DrawnPet';
 import { DrawnView, useDrawn3D } from '../drawn/DrawnView';
 import { useDrawingImport } from '../drawn/DrawnUploader';
-import { clearDrawn, useDrawnRig, useHasCustomDrawing } from '../drawn/drawnStore';
+import { clearDrawn, saveDrawn, useDrawnBase, useHasCustomDrawing } from '../drawn/drawnStore';
+import type { DrawnRig } from '../drawn/types';
+import { dressDrawing, headCrop, sanitizeEdits, type DrawingEdits } from './dress';
 import type { ExpressionOverride } from '../drawn/rigMath';
 import {
   BLUSH, BLUSH_COLORS, BODY, BROWS, EYE_COLORS, EYES, FACE, FACIAL_HAIR, GLASSES, HAIR, HAIR_COLORS, HAT_COLORS, HATS,
@@ -40,8 +42,22 @@ const HEAD = { x: 190, y: -30, w: 620, h: 620 };
 const FULL = { x: 110, y: -40, w: 780, h: 1000 };
 const PORTRAIT = { x: 90, y: -50, w: 820, h: 1000 };
 
-function Thumb({ cfg, crop, label, on, onClick, onDelete }: { cfg: CreatorConfig; crop: typeof HEAD; label: string; on: boolean; onClick: () => void; onDelete?: () => void }) {
+type Crop = { x: number; y: number; w: number; h: number };
+
+function Thumb({ cfg, crop, label, on, onClick, onDelete }: { cfg: CreatorConfig; crop: Crop; label: string; on: boolean; onClick: () => void; onDelete?: () => void }) {
   const rig = useMemo(() => generateRig(cfg), [cfg]);
+  return <RigThumb rig={rig} crop={crop} label={label} on={on} onClick={onClick} onDelete={onDelete} />;
+}
+
+/** A thumbnail of the uploaded drawing wearing one option. */
+function DrawingThumb({ base, edits, ...rest }: { base: DrawnRig; edits: DrawingEdits; crop: Crop; label: string; on: boolean; onClick: () => void }) {
+  const key = JSON.stringify(edits);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rig = useMemo(() => dressDrawing(base, edits), [base, key]);
+  return <RigThumb rig={rig} {...rest} />;
+}
+
+function RigThumb({ rig, crop, label, on, onClick, onDelete }: { rig: DrawnRig; crop: Crop; label: string; on: boolean; onClick: () => void; onDelete?: () => void }) {
   return (
     <div className="st-thumb-wrap">
       <button className={`st-thumb ${on ? 'on' : ''}`} onClick={onClick} aria-pressed={on}>
@@ -81,15 +97,29 @@ export function AvatarStudio({ source }: { source: ExpressionSource }) {
   const [status, setStatus] = useState<string | null>(null);
   const live = exaggerate(useExpressionFrame(source));
   const avatarRig = useMemo(() => generateRig(cfg), [cfg]);
-  const drawing = useDrawnRig();
+  const base = useDrawnBase();
   const hasDrawing = useHasCustomDrawing();
+  // Studio options put on the uploaded drawing, and its name. Reset whenever a new drawing is loaded.
+  const [drawEdits, setDrawEdits] = useState<DrawingEdits>(() => sanitizeEdits(base.dress));
+  const [drawName, setDrawName] = useState(base.name);
+  useEffect(() => { setDrawEdits(sanitizeEdits(base.dress)); setDrawName(base.name); }, [base]);
+  const drawKey = JSON.stringify(drawEdits);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const drawing = useMemo(() => ({ ...dressDrawing(base, drawEdits), name: drawName }), [base, drawKey, drawName]);
+  const drawCrop = useMemo(() => headCrop(base), [base]);
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const upload = useDrawingImport(() => { setMode('drawing'); setStatus(null); });
 
   const showDrawing = mode === 'drawing' && hasDrawing;
   const rig = showDrawing ? drawing : avatarRig;
-  const edit = (patch: Partial<CreatorConfig>) => { setCfg(c => ({ ...c, ...patch })); setMode('avatar'); setStatus(null); };
+  // Edits go to whatever the preview shows: the avatar, or the uploaded drawing.
+  const edit = (patch: Partial<CreatorConfig>) => {
+    if (showDrawing) setDrawEdits(d => ({ ...d, ...(patch as DrawingEdits) }));
+    else setCfg(c => ({ ...c, ...patch }));
+    setStatus(null);
+  };
+  const value = <K extends keyof CreatorConfig>(k: K) => (showDrawing ? (drawEdits as Partial<CreatorConfig>)[k] : cfg[k]);
   const pick = (c: CreatorConfig) => { setCfg({ ...c }); setMode('avatar'); setStatus(null); };
 
   const e = EXPRESSIONS.find(x => x.id === expr)!;
@@ -97,8 +127,9 @@ export function AvatarStudio({ source }: { source: ExpressionSource }) {
 
   const save = () => {
     if (showDrawing) {
+      saveDrawn({ ...base, name: drawName.trim() || base.name, dress: drawEdits });
       setStyle('drawn');
-      setStatus(`Saved. ${drawing.name} is now your pet.`);
+      setStatus(`Saved. ${drawName.trim() || base.name} is now your pet.`);
     } else {
       saveStudio(cfg);
       saveDesign(cfg);
@@ -106,15 +137,35 @@ export function AvatarStudio({ source }: { source: ExpressionSource }) {
       setStatus(`Saved. ${cfg.name || 'Your avatar'} is now your pet.`);
     }
   };
-  const isLive = showDrawing ? style === 'drawn' : style === 'studio' && JSON.stringify(saved) === JSON.stringify(cfg);
+  const isLive = showDrawing
+    ? style === 'drawn' && drawKey === JSON.stringify(sanitizeEdits(base.dress)) && drawName === base.name
+    : style === 'studio' && JSON.stringify(saved) === JSON.stringify(cfg);
 
-  const grid = <K extends keyof CreatorConfig>(key: K, opts: { id: CreatorConfig[K] & string; label: string }[], crop = HEAD, extra?: Partial<CreatorConfig>) => (
-    <div className="st-grid">
-      {opts.map(o => (
-        <Thumb key={o.id} cfg={{ ...cfg, ...extra, [key]: o.id }} crop={crop} label={o.label} on={cfg[key] === o.id} onClick={() => edit({ [key]: o.id } as Partial<CreatorConfig>)} />
-      ))}
-    </div>
-  );
+  const grid = <K extends keyof CreatorConfig>(key: K, opts: { id: CreatorConfig[K] & string; label: string }[], crop = HEAD, extra?: Partial<CreatorConfig>) => {
+    if (showDrawing) {
+      const k = key as keyof DrawingEdits;
+      const without = { ...drawEdits }; delete without[k];
+      return (
+        <div className="st-grid">
+          <DrawingThumb base={base} edits={without} crop={drawCrop} label="Original" on={drawEdits[k] === undefined}
+            onClick={() => { setDrawEdits(without); setStatus(null); }} />
+          {opts.filter(o => o.id !== 'none' || key === 'glasses' || key === 'hat' || key === 'facialHair' || key === 'blush').map(o => (
+            <DrawingThumb key={o.id} base={base} edits={{ ...drawEdits, [k]: o.id }} crop={drawCrop} label={o.label} on={drawEdits[k] === o.id}
+              onClick={() => edit({ [key]: o.id } as Partial<CreatorConfig>)} />
+          ))}
+        </div>
+      );
+    }
+    return (
+      <div className="st-grid">
+        {opts.map(o => (
+          <Thumb key={o.id} cfg={{ ...cfg, ...extra, [key]: o.id }} crop={crop} label={o.label} on={cfg[key] === o.id} onClick={() => edit({ [key]: o.id } as Partial<CreatorConfig>)} />
+        ))}
+      </div>
+    );
+  };
+  const tabs = showDrawing ? TABS.filter(t => t.id !== 'body' && t.id !== 'style') : TABS;
+  const activeTab = showDrawing && (tab === 'body' || tab === 'style') ? 'hair' : tab;
   const section = (title: string, body: ReactNode) => <div className="st-group"><h4>{title}</h4>{body}</div>;
 
   return (
@@ -130,9 +181,8 @@ export function AvatarStudio({ source }: { source: ExpressionSource }) {
         <div className="st-upload-text">
           <strong>{upload.busy ? 'Rigging your drawing…' : 'Upload a picture or PSD'}</strong>
           <span className="ui-muted">
-            {upload.report
-              ? <>{upload.report.matched.length} {upload.report.matched.length === 1 ? 'layer' : 'layers'} rigged
-                  {upload.report.generated?.length ? <>, made up: {upload.report.generated.join(', ')}</> : null}</>
+            {upload.report && showDrawing
+              ? 'Ready. Try the expressions, give it a new hairstyle or accessories, then Save.'
               : 'PNG, JPG or layered PSD. It gets a face rig automatically and stays on this device.'}
           </span>
           {upload.error && <span className="ui-error">{upload.error}</span>}
@@ -157,7 +207,7 @@ export function AvatarStudio({ source }: { source: ExpressionSource }) {
           </div>
           <div className="st-row">
             {showDrawing
-              ? <strong className="st-name">{drawing.name}</strong>
+              ? <input className="st-name" value={drawName} maxLength={24} onChange={ev => { setDrawName(ev.target.value); setStatus(null); }} aria-label="Drawing name" />
               : <input className="st-name" value={cfg.name} maxLength={24} onChange={ev => edit({ name: ev.target.value })} aria-label="Avatar name" />}
             <div className="ui-seg" role="group" aria-label="Style">
               <button className={`ui-seg-btn ${!is3D ? 'on' : ''}`} aria-pressed={!is3D} onClick={() => set3D(false)}>Flat</button>
@@ -186,28 +236,32 @@ export function AvatarStudio({ source }: { source: ExpressionSource }) {
           </div>
 
           <div className="st-tabs" role="tablist">
-            {TABS.map(t => <button key={t.id} role="tab" aria-selected={tab === t.id} className={`st-tab ${tab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}</button>)}
+            {tabs.map(t => <button key={t.id} role="tab" aria-selected={activeTab === t.id} className={`st-tab ${activeTab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)}>{t.label}</button>)}
           </div>
 
           <div className="st-tabpanel" role="tabpanel">
-            {tab === 'body' && <>{section('Body type', grid('body', BODY, FULL))}<Swatches label="Skin tone" colors={SKIN} value={cfg.skin} onPick={skin => edit({ skin })} /></>}
-            {tab === 'face' && <>{section('Face shape', grid('face', FACE, HEAD, { hair: 'buzz' }))}{section('Facial hair', grid('facialHair', FACIAL_HAIR, HEAD))}{section('Mouth', grid('mouth', MOUTHS, HEAD))}{section('Eyebrows', grid('brows', BROWS, HEAD))}</>}
-            {tab === 'eyes' && <>
+            {activeTab === 'body' && <>{section('Body type', grid('body', BODY, FULL))}<Swatches label="Skin tone" colors={SKIN} value={(value('skin') as string) ?? ''} onPick={skin => edit({ skin })} /></>}
+            {activeTab === 'face' && <>{!showDrawing && section('Face shape', grid('face', FACE, HEAD, { hair: 'buzz' }))}{section('Facial hair', grid('facialHair', FACIAL_HAIR, HEAD))}{section('Mouth', grid('mouth', MOUTHS, HEAD))}{section('Eyebrows', grid('brows', BROWS, HEAD))}</>}
+            {activeTab === 'eyes' && <>
               {section('Eye shape', grid('eyes', EYES, HEAD))}
-              <Swatches label="Eye colour" colors={EYE_COLORS} value={cfg.eyeColor} onPick={eyeColor => edit({ eyeColor })} />
-              <label className="st-check"><input type="checkbox" checked={cfg.lashes} onChange={ev => edit({ lashes: ev.target.checked })} /> Lashes</label>
+              <Swatches label="Eye colour" colors={EYE_COLORS} value={(value('eyeColor') as string) ?? ''} onPick={eyeColor => edit({ eyeColor })} />
+              <label className="st-check"><input type="checkbox" checked={!!value('lashes')} onChange={ev => edit({ lashes: ev.target.checked })} /> Lashes</label>
             </>}
-            {tab === 'hair' && <>{section('Hair style', grid('hair', HAIR, HEAD, { hat: 'none' }))}<Swatches label="Hair colour" colors={HAIR_COLORS} value={cfg.hairColor} onPick={hairColor => edit({ hairColor })} /></>}
-            {tab === 'cheeks' && <>{section('Blush', grid('blush', BLUSH, HEAD))}<Swatches label="Blush colour" colors={BLUSH_COLORS} value={cfg.blushColor} onPick={blushColor => edit({ blushColor })} />
+            {activeTab === 'hair' && <>{section('Hair style', grid('hair', HAIR, HEAD, { hat: 'none' }))}<Swatches label="Hair colour" colors={HAIR_COLORS} value={(value('hairColor') as string) ?? ''} onPick={hairColor => edit({ hairColor })} /></>}
+            {activeTab === 'cheeks' && <>{section('Blush', grid('blush', BLUSH, HEAD))}<Swatches label="Blush colour" colors={BLUSH_COLORS} value={(value('blushColor') as string) ?? ''} onPick={blushColor => edit({ blushColor })} />
               <p className="ui-muted small">Cheeks warm up when you smile. Frowning your brows pops an anger mark; a sad face brings tears.</p></>}
-            {tab === 'style' && <>{section('Outfit', grid('outfit', OUTFIT, FULL))}<Swatches label="Outfit colour" colors={OUTFIT_COLORS} value={cfg.outfitColor} onPick={outfitColor => edit({ outfitColor })} />
-              <Swatches label="Trousers" colors={PANTS_COLORS} value={cfg.pantsColor} onPick={pantsColor => edit({ pantsColor })} />
-              <Swatches label="Shoes" colors={SHOE_COLORS} value={cfg.shoeColor} onPick={shoeColor => edit({ shoeColor })} /></>}
-            {tab === 'extras' && <>{section('Glasses', grid('glasses', GLASSES, HEAD))}{section('Hat', grid('hat', HATS, HEAD))}<Swatches label="Hat colour" colors={HAT_COLORS} value={cfg.hatColor} onPick={hatColor => edit({ hatColor })} /></>}
+            {activeTab === 'style' && <>{section('Outfit', grid('outfit', OUTFIT, FULL))}<Swatches label="Outfit colour" colors={OUTFIT_COLORS} value={(value('outfitColor') as string) ?? ''} onPick={outfitColor => edit({ outfitColor })} />
+              <Swatches label="Trousers" colors={PANTS_COLORS} value={(value('pantsColor') as string) ?? ''} onPick={pantsColor => edit({ pantsColor })} />
+              <Swatches label="Shoes" colors={SHOE_COLORS} value={(value('shoeColor') as string) ?? ''} onPick={shoeColor => edit({ shoeColor })} /></>}
+            {activeTab === 'extras' && <>{section('Glasses', grid('glasses', GLASSES, HEAD))}{section('Hat', grid('hat', HATS, HEAD))}<Swatches label="Hat colour" colors={HAT_COLORS} value={(value('hatColor') as string) ?? ''} onPick={hatColor => edit({ hatColor })} /></>}
           </div>
 
           <div className="st-actions">
-            <button className="ui-btn" onClick={() => pick(randomCreator())}>Surprise me</button>
+            <button className="ui-btn" onClick={() => {
+              const r = randomCreator();
+              if (showDrawing) { setDrawEdits({ hair: r.hair, hairColor: r.hairColor, blush: r.blush, blushColor: r.blushColor, glasses: r.glasses, hat: r.hat, hatColor: r.hatColor }); setStatus(null); }
+              else pick(r);
+            }}>Surprise me</button>
           </div>
         </div>
       </section>

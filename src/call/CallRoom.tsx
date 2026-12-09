@@ -14,6 +14,10 @@ import {
 interface Props {
   source: ExpressionSource;
   cameraStatus: StreamStatus;
+  /** Room to start in (e.g. from a friend's call). Defaults to 'demo'. */
+  initialRoom?: string;
+  /** Join straight away, used when a friend call was accepted. */
+  autoJoin?: boolean;
 }
 
 const SEND_EVERY_MS = 1000 / 30;
@@ -30,8 +34,8 @@ function OwnPet({ source, shared, connected }: { source: ExpressionSource; share
     <p className="muted small">{sent.t ? 'You (what they see)' : 'Your preview'}</p></div>;
 }
 
-export function CallRoom({ source, cameraStatus }: Props) {
-  const [room, setRoom] = useState('demo');
+export function CallRoom({ source, cameraStatus, initialRoom, autoJoin }: Props) {
+  const [room, setRoom] = useState(initialRoom ?? 'demo');
   const [role, setRole] = useState<'pet' | 'listener'>('pet');
   const [state, setState] = useState<CallState>('idle');
   const [detail, setDetail] = useState<string>();
@@ -157,6 +161,8 @@ export function CallRoom({ source, cameraStatus }: Props) {
   }, [role, state, JSON.stringify(myLook)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   joinRef.current = join;
+  // Friend calls: join once on open. Runs after joinRef is set, so the first render's join is used.
+  useEffect(() => { if (autoJoin) joinRef.current(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { call.current?.hangUp(); }, []);
 
   // Voice test: tap to record, tap again to hear it back.

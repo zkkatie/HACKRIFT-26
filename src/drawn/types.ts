@@ -31,6 +31,10 @@ export interface DrawnRig {
   generated?: Part[];
   /** Set when the avatar studio made this rig: its settings (tiny, so calls can send them instead of images). */
   creator?: unknown;
+  /** Studio options put on an uploaded drawing (hair, glasses…), applied by creator/dress.ts. */
+  dress?: unknown;
+  /** Measured head outline of an uploaded drawing (creator/headShape.ts), so hair can follow its real shape. */
+  head?: unknown;
 }
 
 /** Layer names the rig understands. Spaces, underscores, dashes and case are ignored. */

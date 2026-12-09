@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "concurrently -n web,signal -c cyan,magenta \"vite --host\" \"node server/signal.js\"",
+    "dev": "concurrently -n web,signal,search -c cyan,magenta,yellow \"vite --host\" \"node server/signal.js\" \"node server/search.js\"",
+    "search": "node server/search.js",
     "web": "vite --host",
     "signal": "node server/signal.js",
     "build": "tsc -b && vite build",

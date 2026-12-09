@@ -73,7 +73,10 @@ export function DrawnPet({ rig, frame: f, size = 280, showPresence = true, still
     return (
       <g>
         <defs>
-          <mask id={mask} style={{ maskType: 'alpha' }} maskUnits="userSpaceOnUse">
+          {/* Explicit bounds: without them the mask area is a % of the viewport, which can miss an eye
+              when the view is cropped (thumbnails) or the drawing sits far from the canvas origin. */}
+          <mask id={mask} style={{ maskType: 'alpha' }} maskUnits="userSpaceOnUse"
+            x={white.x - white.w} y={white.y - white.h} width={white.w * 3} height={white.h * 3}>
             <Img l={white} />
           </mask>
         </defs>
