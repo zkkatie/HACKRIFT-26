@@ -29,7 +29,7 @@ export default function Pet3D({ frame, paused = false, size = 280, color, showPr
   const frameRef = useRef(frame);
   const awayRef = useRef(false);
   const pausedRef = useRef(paused);
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const rendererControls = useRef<{ resume: () => void; resize: (size: number) => void } | null>(null);
   const [failed, setFailed] = useState(false);
 
   frameRef.current = frame;
@@ -49,7 +49,6 @@ export default function Pet3D({ frame, paused = false, size = 280, color, showPr
       setFailed(true); // no WebGL: fall back to the 2D pet
       return;
     }
-    rendererRef.current = renderer;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(size, size);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -67,24 +66,38 @@ export default function Pet3D({ frame, paused = false, size = 280, color, showPr
     const rig = build(look, color);
     scene.add(rig.root);
 
-    let raf = 0, last = performance.now();
+    let raf: number | null = null;
+    let last = performance.now();
     let animationTime = last / 1000;
-    const loop = () => {
-      raf = requestAnimationFrame(loop);
-      const now = performance.now();
+    const draw = () => renderer.render(scene, camera);
+    const loop = (now: number) => {
+      raf = null;
+      if (pausedRef.current) return;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (!pausedRef.current) {
-        animationTime += dt;
-        animate(rig, frameRef.current, awayRef.current, animationTime, 1 - Math.exp(-dt * 18));
-      }
-      renderer.render(scene, camera);
+      animationTime += dt;
+      animate(rig, frameRef.current, awayRef.current, animationTime, 1 - Math.exp(-dt * 18));
+      draw();
+      raf = requestAnimationFrame(loop);
     };
+    const resume = () => {
+      if (pausedRef.current || raf !== null) return;
+      last = performance.now();
+      raf = requestAnimationFrame(loop);
+    };
+    rendererControls.current = {
+      resume,
+      resize: nextSize => { renderer.setSize(nextSize, nextSize); draw(); },
+    };
+    renderer.domElement.addEventListener('webglcontextrestored', draw);
     animate(rig, frameRef.current, awayRef.current, animationTime, 1);
-    raf = requestAnimationFrame(loop);
+    draw();
+    resume();
 
     return () => {
-      cancelAnimationFrame(raf);
+      if (raf !== null) cancelAnimationFrame(raf);
+      rendererControls.current = null;
+      renderer.domElement.removeEventListener('webglcontextrestored', draw);
       scene.traverse(o => {
         if (o instanceof THREE.Mesh) {
           o.geometry.dispose();
@@ -95,12 +108,12 @@ export default function Pet3D({ frame, paused = false, size = 280, color, showPr
       renderer.dispose();
       renderer.forceContextLoss();
       renderer.domElement.remove();
-      rendererRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookKey]);
 
-  useEffect(() => { rendererRef.current?.setSize(size, size); }, [size]);
+  useEffect(() => { rendererControls.current?.resize(size); }, [size]);
+  useEffect(() => { if (!paused) rendererControls.current?.resume(); }, [paused]);
 
   if (failed) return <><Pet frame={frame} size={size} color={color} showPresence={showPresence} />
     <small className="muted">3D unavailable. Showing the 2D pet.</small></>;
