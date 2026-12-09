@@ -2,6 +2,7 @@
 // Two ways to be reminded, both on this device only:
 //  - a notification at your time, on days you haven't checked in (browsers can only do this while the app is open)
 //  - a repeating calendar event you download once (works even when the app is closed)
+import { launchUrl } from '../platform/launch';
 
 export interface Reminder {
   on: boolean;     // notifications on
@@ -68,9 +69,5 @@ export function calendarInvite(time: string, appUrl: string, now = new Date()): 
   ].join('\r\n');
 }
 
-// ---- opening straight to the check-in ----------------------------------------------------------
-
-/** Links from the notification and the calendar end in ?checkin, which opens the check-in screen. */
-export const CHECKIN_PARAM = 'checkin';
-export const checkinUrl = (base: string) => `${base}?${CHECKIN_PARAM}`;
-export const opensCheckIn = (search: string) => new URLSearchParams(search).has(CHECKIN_PARAM);
+/** Links from the notification and the calendar open the check-in screen (see platform/launch.ts). */
+export const checkinUrl = (base: string) => launchUrl(base, 'checkin');

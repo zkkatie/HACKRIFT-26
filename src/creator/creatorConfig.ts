@@ -13,6 +13,7 @@ export type FacialHair = 'none' | 'stubble' | 'mustache' | 'goatee' | 'beard';
 export type Hat = 'none' | 'beanie' | 'cap';
 /** Person, or an Animal Crossing-style animal villager. */
 export type Species = 'human' | 'horse' | 'duck';
+export type VoiceGender = 'female' | 'male';
 
 export interface CreatorConfig {
   name: string;
@@ -26,6 +27,8 @@ export interface CreatorConfig {
   facialHair: FacialHair;
   /** Missing means 'human' (older saved avatars). */
   species?: Species;
+  /** The voice the pet speaks with in the help chat. Missing means 'female'. */
+  voice?: VoiceGender;
 }
 
 type Opt<T extends string> = { id: T; label: string };
@@ -44,6 +47,7 @@ export const OUTFIT: Opt<Outfit>[] = [{ id: 'tee', label: 'T-shirt' }, { id: 'st
 export const GLASSES: Opt<Glasses>[] = [{ id: 'none', label: 'None' }, { id: 'round', label: 'Round' }, { id: 'square', label: 'Square' }, { id: 'goggles', label: 'Goggles' }];
 export const FACIAL_HAIR: Opt<FacialHair>[] = [{ id: 'none', label: 'None' }, { id: 'stubble', label: 'Stubble' }, { id: 'mustache', label: 'Moustache' }, { id: 'goatee', label: 'Goatee' }, { id: 'beard', label: 'Beard' }];
 export const SPECIES: Opt<Species>[] = [{ id: 'human', label: 'Person' }, { id: 'horse', label: 'Horse' }, { id: 'duck', label: 'Duck' }];
+export const VOICE_GENDERS: Opt<VoiceGender>[] = [{ id: 'female', label: 'Female' }, { id: 'male', label: 'Male' }];
 export const HATS: Opt<Hat>[] = [{ id: 'none', label: 'None' }, { id: 'beanie', label: 'Beanie' }, { id: 'cap', label: 'Cap' }];
 
 export const SKIN = ['#fde3cf', '#f6d1b4', '#eab994', '#d9a27a', '#c08458', '#9c6640', '#7a4b2c', '#5a3520'];
@@ -64,20 +68,20 @@ export const DEFAULT_CREATOR: CreatorConfig = {
 
 export const PRESETS: CreatorConfig[] = [
   // Asri and Shri came from the look-alike editor; redrawn here in the studio's style.
-  { ...DEFAULT_CREATOR, name: 'Asri', face: 'round', skin: '#b07850', eyes: 'dot', hair: 'bun', hairColor: '#1d1a18', brows: 'thick',
+  { ...DEFAULT_CREATOR, name: 'Asri', voice: 'male', face: 'round', skin: '#b07850', eyes: 'dot', hair: 'bun', hairColor: '#1d1a18', brows: 'thick',
     facialHair: 'beard', glasses: 'goggles', outfit: 'stripes', outfitColor: '#2f3542', pantsColor: '#3d4a5c', shoeColor: '#2f3542', blush: 'none', body: 'average' },
-  { ...DEFAULT_CREATOR, name: 'Shri', face: 'oval', skin: '#8d5a3b', eyes: 'round', eyeColor: '#2a2321', hair: 'curly', hairColor: '#1d1a18', brows: 'straight',
+  { ...DEFAULT_CREATOR, name: 'Shri', voice: 'male', face: 'oval', skin: '#8d5a3b', eyes: 'round', eyeColor: '#2a2321', hair: 'curly', hairColor: '#1d1a18', brows: 'straight',
     facialHair: 'stubble', outfit: 'tee', outfitColor: '#e48a7a', pantsColor: '#4b6584', blush: 'soft', blushColor: '#f47e7e', body: 'slim' },
   DEFAULT_CREATOR,
   { ...DEFAULT_CREATOR, name: 'Grandma Mei', face: 'oval', skin: SKIN[1], eyes: 'sleepy', hair: 'bun', hairColor: HAIR_COLORS[7], glasses: 'round', outfit: 'cardigan', outfitColor: OUTFIT_COLORS[4], blush: 'round', body: 'round' },
-  { ...DEFAULT_CREATOR, name: 'Uncle Raj', face: 'square', skin: SKIN[5], eyes: 'almond', hair: 'sidepart', hairColor: HAIR_COLORS[6], brows: 'thick', glasses: 'square', outfit: 'collar', outfitColor: OUTFIT_COLORS[5], blush: 'none', body: 'broad', mouth: 'wide' },
+  { ...DEFAULT_CREATOR, name: 'Uncle Raj', voice: 'male', face: 'square', skin: SKIN[5], eyes: 'almond', hair: 'sidepart', hairColor: HAIR_COLORS[6], brows: 'thick', glasses: 'square', outfit: 'collar', outfitColor: OUTFIT_COLORS[5], blush: 'none', body: 'broad', mouth: 'wide' },
   { ...DEFAULT_CREATOR, name: 'Ari', face: 'heart', skin: SKIN[3], eyes: 'sparkle', lashes: true, hair: 'ponytail', hairColor: HAIR_COLORS[0], outfit: 'hoodie', outfitColor: OUTFIT_COLORS[1], blush: 'lines', blushColor: BLUSH_COLORS[1], body: 'slim', pantsColor: '#3d4a5c' },
   // Animal villagers, chibi and round like Animal Crossing (original designs).
   { ...DEFAULT_CREATOR, name: 'Pony', species: 'horse', face: 'oval', skin: '#efcf9c', eyes: 'dot', hair: 'short', hairColor: '#7a4e32', brows: 'soft', blush: 'soft', blushColor: '#f4a3a0',
     outfit: 'hoodie', outfitColor: '#a9cbee', pantsColor: '#4b6584', shoeColor: '#6e4a34', body: 'average', mouth: 'small' },
-  { ...DEFAULT_CREATOR, name: 'Duckie', species: 'duck', face: 'round', skin: '#ffe07a', eyes: 'dot', hair: 'short', hairColor: '#ffe07a', brows: 'soft', blush: 'round', blushColor: '#ff9eb0',
+  { ...DEFAULT_CREATOR, name: 'Duckie', species: 'duck', face: 'round', skin: '#ffe07a', eyes: 'dot', hair: 'short', hairColor: '#e9a13b', brows: 'soft', blush: 'round', blushColor: '#ff9eb0',
     outfit: 'tee', outfitColor: '#9fc6e7', pantsColor: '#4b6584', shoeColor: '#f29a3a', body: 'round', mouth: 'small' },
-  { ...DEFAULT_CREATOR, name: 'Kofi', face: 'round', skin: SKIN[6], eyes: 'round', hair: 'afro', hairColor: HAIR_COLORS[0], outfit: 'stripes', outfitColor: '#2f3542', blush: 'soft', blushColor: BLUSH_COLORS[2], body: 'average', mouth: 'wide', shoeColor: '#e86f5b' },
+  { ...DEFAULT_CREATOR, name: 'Kofi', voice: 'male', face: 'round', skin: SKIN[6], eyes: 'round', hair: 'afro', hairColor: HAIR_COLORS[0], outfit: 'stripes', outfitColor: '#2f3542', blush: 'soft', blushColor: BLUSH_COLORS[2], body: 'average', mouth: 'wide', shoeColor: '#e86f5b' },
 ];
 
 const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
@@ -111,5 +115,6 @@ export function sanitizeCreator(x: unknown): CreatorConfig | null {
     glasses: one(c.glasses, GLASSES, d.glasses), hat: one(c.hat, HATS, d.hat), hatColor: hex(c.hatColor, d.hatColor),
     facialHair: one(c.facialHair, FACIAL_HAIR, d.facialHair),
     ...(c.species === 'horse' || c.species === 'duck' ? { species: c.species } : {}),
+    ...(c.voice === 'male' || c.voice === 'female' ? { voice: c.voice } : {}),
   };
 }

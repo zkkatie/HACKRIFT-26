@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_REMINDER, calendarInvite, checkinUrl, isDue, localDay, opensCheckIn, sanitizeReminder, type Reminder } from './reminder';
+import { DEFAULT_REMINDER, calendarInvite, checkinUrl, isDue, localDay, sanitizeReminder, type Reminder } from './reminder';
+import { launchAction } from '../platform/launch';
 
 const at = (hh: number, mm: number, day = 9) => new Date(2026, 11, day, hh, mm); // local time, 9 Dec 2026
 const on: Reminder = { on: true, time: '20:00' };
@@ -42,9 +43,6 @@ describe('calendarInvite', () => {
   it('carries nothing about the user', () => expect(ics).not.toMatch(/mood|note|energy/i));
 });
 
-describe('opening the check-in from a link', () => {
-  it('round-trips', () => expect(opensCheckIn(new URL(checkinUrl('https://x.test/')).search)).toBe(true));
-  it('ignores other links', () => expect(opensCheckIn('?classic')).toBe(false));
-});
+it('the reminder link opens the check-in', () => expect(launchAction(new URL(checkinUrl('https://x.test/')).search)).toBe('checkin'));
 
 it('localDay uses the local calendar, not UTC', () => expect(localDay(at(0, 30, 10))).toBe('2026-12-10'));

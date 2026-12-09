@@ -1,0 +1,8 @@
+/* P5 add-on: the install suggestion on the home page. Uses the .ui theme variables. */
+.install-banner { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 18px;
+  border-radius: var(--radius-sm, 14px); background: var(--surface, #fff); box-shadow: var(--shadow, 0 1px 3px #0001); }
+.install-banner img { border-radius: 12px; flex: none; }
+.install-banner > div { display: grid; gap: 2px; flex: 1 1 220px; }
+.install-banner span { color: var(--ink-2, #47566b); font-size: 16px; }
+.install-banner .ui-btn { flex: none; }
+.install-done { font-weight: 700; color: #1f5132; }

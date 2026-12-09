@@ -14,7 +14,7 @@ import { dressDrawing, headCrop, sanitizeEdits, type DrawingEdits } from './dres
 import type { ExpressionOverride } from '../drawn/rigMath';
 import {
   BLUSH, BLUSH_COLORS, BODY, BROWS, EYE_COLORS, EYES, FACE, FACIAL_HAIR, GLASSES, HAIR, HAIR_COLORS, HAT_COLORS, HATS,
-  MOUTHS, OUTFIT, OUTFIT_COLORS, PANTS_COLORS, PRESETS, SHOE_COLORS, SKIN, SPECIES, randomCreator, type CreatorConfig,
+  MOUTHS, OUTFIT, VOICE_GENDERS, OUTFIT_COLORS, PANTS_COLORS, PRESETS, SHOE_COLORS, SKIN, randomCreator, type CreatorConfig,
 } from './creatorConfig';
 import { deleteDesign, saveDesign, saveStudio, useSavedDesigns, useStudioConfig } from './creatorStore';
 import { generateRig } from './generate';
@@ -250,12 +250,13 @@ export function AvatarStudio({ source }: { source: ExpressionSource }) {
           </div>
 
           <div className="st-tabpanel" role="tabpanel">
-            {activeTab === 'body' && <>{section('Body type', grid('body', BODY, FULL))}<Swatches label="Skin tone" colors={SKIN} value={(value('skin') as string) ?? ''} onPick={skin => edit({ skin })} /></>}
-            {activeTab === 'face' && <>{!showDrawing && section('Character', (
-              <div className="st-grid">
-                {SPECIES.map(o => <Thumb key={o.id} cfg={{ ...cfg, species: o.id }} crop={HEAD} label={o.label} on={(cfg.species ?? 'human') === o.id} onClick={() => edit({ species: o.id })} />)}
+            {activeTab === 'body' && <>{!showDrawing && section('Voice', (
+              <div className="st-voice" role="radiogroup" aria-label="Voice">
+                {VOICE_GENDERS.map(o => <button key={o.id} type="button" role="radio" aria-checked={(cfg.voice ?? 'female') === o.id} className={`ui-chip${(cfg.voice ?? 'female') === o.id ? ' on' : ''}`} onClick={() => edit({ voice: o.id })}>{o.label}</button>)}
+                <span className="st-note">How your pet sounds when it reads replies aloud in “Talk it through”.</span>
               </div>
-            ))}{!showDrawing && section('Face shape', grid('face', FACE, HEAD, { hair: 'buzz' }))}{section('Facial hair', grid('facialHair', FACIAL_HAIR, HEAD))}{section('Mouth', grid('mouth', MOUTHS, HEAD))}{section('Eyebrows', grid('brows', BROWS, HEAD))}</>}
+            ))}{section('Body type', grid('body', BODY, FULL))}<Swatches label="Skin tone" colors={SKIN} value={(value('skin') as string) ?? ''} onPick={skin => edit({ skin })} /></>}
+            {activeTab === 'face' && <>{!showDrawing && section('Face shape', grid('face', FACE, HEAD, { hair: 'buzz' }))}{section('Facial hair', grid('facialHair', FACIAL_HAIR, HEAD))}{section('Mouth', grid('mouth', MOUTHS, HEAD))}{section('Eyebrows', grid('brows', BROWS, HEAD))}</>}
             {activeTab === 'eyes' && <>
               {section('Eye shape', grid('eyes', EYES, HEAD))}
               <Swatches label="Eye colour" colors={EYE_COLORS} value={(value('eyeColor') as string) ?? ''} onPick={eyeColor => edit({ eyeColor })} />

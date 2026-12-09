@@ -888,3 +888,42 @@
 @keyframes gd-dots { 50% { opacity: .35; } }
 .gd-voice { font-size: 14px; }
 .lc-practice { margin: 0; padding: 8px 12px; border-radius: 12px; background: var(--peach); font-size: 15px; }
+/* Help chat: stop the pet talking, and pick its voice or dialect. */
+.gd-stop { justify-self: center; position: sticky; bottom: 90px; z-index: 5; box-shadow: 0 6px 18px rgba(20, 30, 60, .18); }
+@media (max-width: 1023px) { .gd-stop { bottom: calc(162px + env(safe-area-inset-bottom)); } }
+.gd-dialect { font: inherit; font-size: 16px; padding: 6px 10px; border-radius: 12px; border: 1px solid var(--ui-line, #d6dbe4); background: var(--ui-card, #fff); color: inherit; }
+.st-voice { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.st-voice .st-note { flex-basis: 100%; font-size: 14px; color: var(--ui-muted, #667085); }
+
+/* Help chat: the pet sits beside the conversation and talks (side column on wide screens, a small strip on phones). */
+.gd-layout { display: grid; gap: 16px; }
+.gd-side { display: grid; justify-items: center; gap: 4px; }
+.gd-side .idle-pet { background: none; border: 0; padding: 0; cursor: pointer; }
+.gd-side-name { margin: 0; font-weight: 700; color: var(--ui-muted, #667085); font-size: 15px; }
+.gd-side.talking .gd-side-name { color: var(--primary, #34649a); }
+/* Side panels: topics, voice settings and people to call. */
+.gd-extra { display: grid; gap: 14px; align-content: start; }
+.gd-panel { display: grid; gap: 10px; padding: 16px; border-radius: 20px; background: rgba(255, 255, 255, .55); }
+.ui .gd-panel-title { margin: 0; font-size: 13px; font-weight: 700; line-height: 1.3; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-muted, #667085); font-family: inherit; }
+.gd-panel .gd-privacy { margin: 0; text-align: left; }
+.gd-people-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Wide screens use the whole width: pet on the left, chat in the middle, topics and settings on the right. */
+@media (min-width: 1024px) {
+  .ui.wide .gd-page { max-width: 1240px; }
+  .gd-layout { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+  .gd-layout.has-pet { grid-template-columns: 250px minmax(0, 1fr); grid-template-areas: 'side main' 'side extra'; }
+  .gd-layout.has-pet > .gd-side { grid-area: side; }
+  .gd-layout.has-pet > .gd-main { grid-area: main; }
+  .gd-layout.has-pet > .gd-extra { grid-area: extra; }
+  .gd-side { position: sticky; top: 96px; padding: 20px 12px; overflow: hidden; border-radius: 24px; background: rgba(255, 255, 255, .55); }
+}
+@media (min-width: 1280px) {
+  .gd-layout.has-pet { grid-template-columns: 250px minmax(0, 1fr) 300px; grid-template-areas: 'side main extra'; }
+  .gd-extra .gd-tools { flex-direction: column; align-items: flex-start; }
+}
+.ui .gd-extra .gd-topics .ui-chip { font-size: 14px; padding: 7px 12px; min-height: 0; }
+.gd-extra .gd-topics { gap: 6px; }
+@media (max-width: 1023px) {
+  .gd-side { position: sticky; top: 64px; z-index: 4; grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 10px;
+    padding: 4px 14px; border-radius: 20px; background: rgba(255, 255, 255, .88); backdrop-filter: blur(6px); box-shadow: var(--shadow); }
+}

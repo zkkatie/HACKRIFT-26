@@ -5,6 +5,7 @@ import type { DrawnLayer, DrawnRig } from '../drawn/types';
 import { fillMissing } from '../drawn/fillMissing';
 import { svgLayer as L } from '../drawn/svgLayer';
 import type { CreatorConfig } from './creatorConfig';
+import { headwear, type HeadFit } from './generate';
 
 const mix = (hex: string, to: string, t: number) => {
   const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
@@ -16,10 +17,10 @@ const line = (w = 13) => `stroke="${OUT}" stroke-width="${w}" stroke-linejoin="r
 const ink = '#3b2418';
 
 /** Dot eyes with a shine; the white layer is just a soft rim so the rig's eyelids have something to close over. */
-function dotEyes(cx: number, cy: number, dx: number, r: number, fur: string): [DrawnLayer, DrawnLayer, DrawnLayer, DrawnLayer] {
+function dotEyes(cx: number, cy: number, dx: number, r: number, fur: string, iris = ink): [DrawnLayer, DrawnLayer, DrawnLayer, DrawnLayer] {
   const one = (x: number): [DrawnLayer, DrawnLayer] => [
     L(x - r * 1.6, cy - r * 1.9, r * 3.2, r * 3.8, `<ellipse cx="${x}" cy="${cy}" rx="${r * 1.15}" ry="${r * 1.4}" fill="${mix(fur, '#ffffff', 0.5)}"/>`),
-    L(x - r * 1.2, cy - r * 1.5, r * 2.4, r * 3, `<ellipse cx="${x}" cy="${cy}" rx="${r}" ry="${r * 1.22}" fill="${ink}"/><circle cx="${x + r * 0.35}" cy="${cy - r * 0.45}" r="${r * 0.32}" fill="#fff"/>`),
+    L(x - r * 1.2, cy - r * 1.5, r * 2.4, r * 3, `<ellipse cx="${x}" cy="${cy}" rx="${r}" ry="${r * 1.22}" fill="${iris}"/><circle cx="${x + r * 0.35}" cy="${cy - r * 0.45}" r="${r * 0.32}" fill="#fff"/>`),
   ];
   const [lw, lp] = one(cx - dx), [rw, rp] = one(cx + dx);
   return [lw, lp, rw, rp];
@@ -32,6 +33,21 @@ function blushLayer(cx: number, y: number, dx: number, color: string, style: Cre
   return L(cx - dx - 60, y - 40, dx * 2 + 120, 80,
     `<defs><filter id="ab" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${style === 'round' ? 1 : 6}"/></filter></defs>
      ${[-1, 1].map(s => `<ellipse cx="${cx + s * dx}" cy="${y}" rx="${r[0]}" ry="${r[1]}" fill="${color}" opacity=".85" filter="url(#ab)"/>`).join('')}`);
+}
+
+/**
+ * Hairstyles, glasses and hats from the studio, fitted to the animal's head. 'Short' keeps the animal's own
+ * tuft or mane; any other style replaces it.
+ */
+function dressUp(c: CreatorConfig, parts: DrawnRig['parts'], fit: HeadFit) {
+  const w = headwear(c, fit);
+  if (c.hair !== 'short') {
+    delete parts.hairBack; delete parts.hairFront;
+    if (w.hairBack) parts.hairBack = w.hairBack;
+    if (w.hairFront) parts.hairFront = w.hairFront;
+  }
+  if (w.glasses) parts.glasses = w.glasses;
+  if (w.hat) parts.hat = w.hat;
 }
 
 function duck(c: CreatorConfig): DrawnRig {
@@ -57,7 +73,7 @@ function duck(c: CreatorConfig): DrawnRig {
     return s < 0 ? L(sx - 110, top - 30, 130, 170, g) : L(sx - 20, top - 30, 130, 170, g);
   };
   parts.lHand = wing(-1); parts.rHand = wing(1);
-  const [lw, lp, rw, rp] = dotEyes(CX, CY - 80, 120, 22, fur);
+  const [lw, lp, rw, rp] = dotEyes(CX, CY - 80, 120, 22, fur, mix(c.eyeColor, ink, 0.45));
   Object.assign(parts, { lEyeWhite: lw, lPupil: lp, rEyeWhite: rw, rPupil: rp });
   const [lb, rb] = brows(CX, CY - 150, 120);
   parts.lBrow = lb; parts.rBrow = rb;
@@ -68,6 +84,10 @@ function duck(c: CreatorConfig): DrawnRig {
   // A tiny tuft on top (feather or hair colour).
   parts.hairFront = L(CX - 80, CY - 420, 160, 150, [-1, 0, 1].map(i =>
     `<path d="M ${CX + i * 22} ${CY - 296} Q ${CX + i * 46} ${CY - 360 + Math.abs(i) * 16} ${CX + i * 34 + 8} ${CY - 390 + Math.abs(i) * 30}" stroke="${OUT}" stroke-width="10" fill="none" stroke-linecap="round"/>`).join(''));
+  dressUp(c, parts, { HX: CX, HY: CY - 70, rx: 262, ry: 230, ex: 120, ey: CY - 80 });
+  // A neckerchief in the outfit colour (ducks don't wear trousers).
+  if (c.outfit !== 'tee') parts.pantsDeco = L(CX - 170, CY + 90, 340, 160, `<path d="M ${CX - 150} ${CY + 110} Q ${CX} ${CY + 160} ${CX + 150} ${CY + 110} L ${CX} ${CY + 230} Z" fill="${c.outfitColor}" ${line(10)}/>
+    ${c.outfit === 'stripes' ? `<path d="M ${CX - 90} ${CY + 140} L ${CX + 90} ${CY + 140} M ${CX - 50} ${CY + 175} L ${CX + 50} ${CY + 175}" stroke="#fff" stroke-width="10" opacity=".8"/>` : ''}`);
   return fillMissing({ name: c.name || 'Duckie', width: 1000, height: 1000, parts, extras: [], skin: fur, ink, blushRest: c.blush === 'none' ? 0 : 0.5 });
 }
 
@@ -89,18 +109,23 @@ function horse(c: CreatorConfig): DrawnRig {
   // A long horse face: widest at the cheeks, narrowing to a soft snout.
   const head = `M ${CX} 130 C ${CX + 120} 130 ${CX + 192} 210 ${CX + 190} 320 C ${CX + 188} 410 ${CX + 150} 470 ${CX + 136} 520
     C ${CX + 120} 584 ${CX + 60} 596 ${CX} 596 C ${CX - 60} 596 ${CX - 120} 584 ${CX - 136} 520 C ${CX - 150} 470 ${CX - 188} 410 ${CX - 190} 320 C ${CX - 192} 210 ${CX - 120} 130 ${CX} 130 Z`;
+  const tail = `<path d="M ${CX + 160} 700 Q ${CX + 250} 660 ${CX + 270} 730 Q ${CX + 290} 790 ${CX + 250} 850 Q ${CX + 240} 800 ${CX + 212} 800 Q ${CX + 220} 840 ${CX + 190} 870 Q ${CX + 200} 790 ${CX + 160} 770 Z" fill="${mane}" ${line(12)}/>`;
+  // A top in the outfit colour (stripes if picked), under the head.
+  const top = `<path d="M ${CX - 132} 560 Q ${CX - 186} 650 ${CX - 178} 700 L ${CX + 178} 700 Q ${CX + 186} 650 ${CX + 132} 560 Z" fill="${c.outfitColor}" ${line(12)}/>` +
+    (c.outfit === 'stripes' ? [620, 660].map(y => `<path d="M ${CX - 170} ${y} L ${CX + 170} ${y}" stroke="#fff" stroke-width="12" opacity=".75"/>`).join('') : '') ;
   parts.body = L(CX - 300, 0, 600, 900, `
+    ${tail}
     ${ear(-1)}${ear(1)}
     ${backLeg(-1)}${backLeg(1)}
     <path d="M ${CX - 120} 540 Q ${CX - 196} 640 ${CX - 184} 730 Q ${CX - 170} 820 ${CX} 820 Q ${CX + 170} 820 ${CX + 184} 730 Q ${CX + 196} 640 ${CX + 120} 540 Z" fill="${fur}" ${line(13)}/>
     <ellipse cx="${CX}" cy="720" rx="100" ry="76" fill="${belly}"/>
+    ${top}
     <path d="${head}" fill="${fur}" ${line(14)}/>
     <path d="M ${CX - 118} 512 Q ${CX - 120} 446 ${CX} 440 Q ${CX + 120} 446 ${CX + 118} 512 Q ${CX + 110} 586 ${CX} 588 Q ${CX - 110} 586 ${CX - 118} 512 Z" fill="${snout}"/>
     <ellipse cx="${CX - 40}" cy="486" rx="11" ry="14" fill="${ink}"/><ellipse cx="${CX + 40}" cy="486" rx="11" ry="14" fill="${ink}"/>`);
   // Long mane flowing down one side of the neck, and a tail behind the body.
   parts.hairBack = L(CX - 300, 100, 600, 800, `
-    <path d="M ${CX - 110} 160 Q ${CX - 220} 190 ${CX - 236} 300 Q ${CX - 276} 350 ${CX - 246} 410 Q ${CX - 282} 470 ${CX - 236} 520 Q ${CX - 252} 590 ${CX - 180} 620 L ${CX - 130} 420 Z" fill="${mane}" ${line(12)}/>
-    <path d="M ${CX + 160} 700 Q ${CX + 250} 660 ${CX + 270} 730 Q ${CX + 290} 790 ${CX + 250} 850 Q ${CX + 240} 800 ${CX + 212} 800 Q ${CX + 220} 840 ${CX + 190} 870 Q ${CX + 200} 790 ${CX + 160} 770 Z" fill="${mane}" ${line(12)}/>`);
+    <path d="M ${CX - 110} 160 Q ${CX - 220} 190 ${CX - 236} 300 Q ${CX - 276} 350 ${CX - 246} 410 Q ${CX - 282} 470 ${CX - 236} 520 Q ${CX - 252} 590 ${CX - 180} 620 L ${CX - 130} 420 Z" fill="${mane}" ${line(12)}/>`);
   // A big forelock swooping across the forehead to one side.
   parts.hairFront = L(CX - 170, 60, 340, 260, `
     <path d="M ${CX - 136} 214 Q ${CX - 150} 120 ${CX - 40} 100 Q ${CX + 70} 82 ${CX + 128} 156 Q ${CX + 160} 200 ${CX + 136} 262 Q ${CX + 108} 222 ${CX + 76} 224 Q ${CX + 86} 260 ${CX + 54} 284 Q ${CX + 36} 232 ${CX - 6} 214 Q ${CX - 60} 198 ${CX - 84} 238 Q ${CX - 118} 240 ${CX - 136} 214 Z" fill="${mane}" ${line(12)}/>
@@ -113,13 +138,14 @@ function horse(c: CreatorConfig): DrawnRig {
     return L(x - 56, top - 30, 112, bot - top + 60, g);
   };
   parts.lHand = arm(-1); parts.rHand = arm(1);
-  const [lw, lp, rw, rp] = dotEyes(CX, 330, 100, 17, fur);
+  const [lw, lp, rw, rp] = dotEyes(CX, 330, 100, 17, fur, mix(c.eyeColor, ink, 0.45));
   Object.assign(parts, { lEyeWhite: lw, lPupil: lp, rEyeWhite: rw, rPupil: rp });
   const [lb, rb] = brows(CX, 272, 100);
   parts.lBrow = lb; parts.rBrow = rb;
   const mouth = (k: 1 | -1) => L(CX - 60, 500, 120, 70, `<path d="M ${CX - 30} ${528} Q ${CX} ${528 + 22 * k} ${CX + 30} ${528}" stroke="${ink}" stroke-width="9" fill="none" stroke-linecap="round"/>`);
   parts.smile = mouth(1); parts.frown = mouth(-1);
   if (c.blush !== 'none') parts.blush = blushLayer(CX, 390, 140, c.blushColor, c.blush);
+  dressUp(c, parts, { HX: CX, HY: 330, rx: 186, ry: 200, ex: 100, ey: 330 });
   return fillMissing({ name: c.name || 'Pony', width: 1000, height: 1000, parts, extras: [], skin: fur, ink, blushRest: c.blush === 'none' ? 0 : 0.5 });
 }
 

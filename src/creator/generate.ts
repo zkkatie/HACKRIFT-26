@@ -190,6 +190,44 @@ export function generateRig(c: CreatorConfig): DrawnRig {
   })[c.blush];
   parts.blush = L(HX - bx - 64, byy - 44, (bx + 64) * 2, 88, `<defs><filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter></defs>${cheek(HX - bx)}${cheek(HX + bx)}`);
 
+  // ---------- facial hair (drawn on the face, under the mouth so expressions still show) ----------
+  const extras: DrawnLayer[] = [];
+  if (c.facialHair !== 'none') {
+    const fh = c.hair === 'bald' ? '#3d2a1f' : hc, fhd = dark(fh, 0.2), jaw = CHIN - 6;
+    const beard = `M ${HX - rx + 18} ${HY + 30} Q ${HX - rx + 10} ${jaw - 10} ${HX - rx * 0.45} ${jaw + 10} Q ${HX} ${jaw + 46} ${HX + rx * 0.45} ${jaw + 10}
+      Q ${HX + rx - 10} ${jaw - 10} ${HX + rx - 18} ${HY + 30} Q ${HX + rx * 0.62} ${my - 30} ${HX + rx * 0.3} ${my - 8}
+      Q ${HX} ${my - 34} ${HX - rx * 0.3} ${my - 8} Q ${HX - rx * 0.62} ${my - 30} ${HX - rx + 18} ${HY + 30} Z`;
+    const stache = `M ${HX - 56} ${my - 6} Q ${HX - 30} ${my - 34} ${HX} ${my - 18} Q ${HX + 30} ${my - 34} ${HX + 56} ${my - 6} Q ${HX + 24} ${my - 14} ${HX} ${my - 8} Q ${HX - 24} ${my - 14} ${HX - 56} ${my - 6} Z`;
+    const art = {
+      beard: `<path d="${beard}" fill="${fh}"/><path d="${stache}" fill="${fhd}"/>`,
+      stubble: `<path d="M ${HX - rx * 0.74} ${my - 18} Q ${HX - rx * 0.66} ${jaw + 4} ${HX} ${jaw + 26} Q ${HX + rx * 0.66} ${jaw + 4} ${HX + rx * 0.74} ${my - 18}
+        Q ${HX + rx * 0.3} ${my + 4} ${HX} ${my - 22} Q ${HX - rx * 0.3} ${my + 4} ${HX - rx * 0.74} ${my - 18} Z" fill="${dark(skin, 0.3)}" opacity=".32"/>` +
+        Array.from({ length: 34 }, (_, i) => {
+          const a = Math.PI * (0.12 + (0.76 * i) / 33), r = (i % 3) * 12;
+          return `<circle cx="${HX - Math.cos(a) * (rx * 0.52 - r)}" cy="${my + 18 + Math.sin(a) * (34 - r * 0.5)}" r="3" fill="${fhd}" opacity=".35"/>`;
+        }).join(''),
+      goatee: `<path d="M ${HX - 34} ${my + 22} Q ${HX} ${my + 12} ${HX + 34} ${my + 22} Q ${HX + 26} ${jaw + 8} ${HX} ${jaw + 16} Q ${HX - 26} ${jaw + 8} ${HX - 34} ${my + 22} Z" fill="${fh}"/><path d="${stache}" fill="${fh}"/>`,
+      mustache: `<path d="${stache}" fill="${fh}"/>`,
+    }[c.facialHair];
+    extras.push(L(HX - rx, HY, rx * 2, ry + 60, art));
+  }
+
+  Object.assign(parts, headwear(c, { HX, HY, rx, ry, ex, ey }));
+
+  return fillMissing({
+    name: c.name || 'My avatar', width: 1000, height: 1000, parts, extras, skin, ink,
+    blushRest: { none: 0, soft: 0.35, round: 0.55, lines: 0.5 }[c.blush],
+  });
+}
+
+/** Head shape the hair, glasses and hats are fitted to (people and animal villagers share them). */
+export interface HeadFit { HX: number; HY: number; rx: number; ry: number; ex: number; ey: number }
+
+/** Hair, glasses and hat as rig layers, fitted to a head. */
+export function headwear(c: CreatorConfig, { HX, HY, rx, ry, ex, ey }: HeadFit): DrawnRig['parts'] {
+  const parts: DrawnRig['parts'] = {};
+  const hc = c.hairColor, hd = dark(hc, 0.3), hl = light(hc, 0.22);
+  const T = HY - ry, CHIN = HY + ry;
   // ---------- hair ----------
   const hs = `stroke="${hd}" stroke-width="3" stroke-opacity=".35" stroke-linejoin="round"`; // soft, nearly outline-free
   const sheen = `<path d="M ${HX - rx * 0.55} ${T + 40} Q ${HX - rx * 0.2} ${T + 8} ${HX + rx * 0.1} ${T + 20}" stroke="${hl}" stroke-width="10" fill="none" stroke-linecap="round" opacity=".7"/>`;
@@ -254,28 +292,6 @@ export function generateRig(c: CreatorConfig): DrawnRig {
   if (back) parts.hairBack = L(HB.x, HB.y, HB.w, HB.h, back);
   if (front) parts.hairFront = L(HB.x, HB.y, HB.w, HB.h, front);
 
-  // ---------- facial hair (drawn on the face, under the mouth so expressions still show) ----------
-  const extras: DrawnLayer[] = [];
-  if (c.facialHair !== 'none') {
-    const fh = c.hair === 'bald' ? '#3d2a1f' : hc, fhd = dark(fh, 0.2), jaw = CHIN - 6;
-    const beard = `M ${HX - rx + 18} ${HY + 30} Q ${HX - rx + 10} ${jaw - 10} ${HX - rx * 0.45} ${jaw + 10} Q ${HX} ${jaw + 46} ${HX + rx * 0.45} ${jaw + 10}
-      Q ${HX + rx - 10} ${jaw - 10} ${HX + rx - 18} ${HY + 30} Q ${HX + rx * 0.62} ${my - 30} ${HX + rx * 0.3} ${my - 8}
-      Q ${HX} ${my - 34} ${HX - rx * 0.3} ${my - 8} Q ${HX - rx * 0.62} ${my - 30} ${HX - rx + 18} ${HY + 30} Z`;
-    const stache = `M ${HX - 56} ${my - 6} Q ${HX - 30} ${my - 34} ${HX} ${my - 18} Q ${HX + 30} ${my - 34} ${HX + 56} ${my - 6} Q ${HX + 24} ${my - 14} ${HX} ${my - 8} Q ${HX - 24} ${my - 14} ${HX - 56} ${my - 6} Z`;
-    const art = {
-      beard: `<path d="${beard}" fill="${fh}"/><path d="${stache}" fill="${fhd}"/>`,
-      stubble: `<path d="M ${HX - rx * 0.74} ${my - 18} Q ${HX - rx * 0.66} ${jaw + 4} ${HX} ${jaw + 26} Q ${HX + rx * 0.66} ${jaw + 4} ${HX + rx * 0.74} ${my - 18}
-        Q ${HX + rx * 0.3} ${my + 4} ${HX} ${my - 22} Q ${HX - rx * 0.3} ${my + 4} ${HX - rx * 0.74} ${my - 18} Z" fill="${dark(skin, 0.3)}" opacity=".32"/>` +
-        Array.from({ length: 34 }, (_, i) => {
-          const a = Math.PI * (0.12 + (0.76 * i) / 33), r = (i % 3) * 12;
-          return `<circle cx="${HX - Math.cos(a) * (rx * 0.52 - r)}" cy="${my + 18 + Math.sin(a) * (34 - r * 0.5)}" r="3" fill="${fhd}" opacity=".35"/>`;
-        }).join(''),
-      goatee: `<path d="M ${HX - 34} ${my + 22} Q ${HX} ${my + 12} ${HX + 34} ${my + 22} Q ${HX + 26} ${jaw + 8} ${HX} ${jaw + 16} Q ${HX - 26} ${jaw + 8} ${HX - 34} ${my + 22} Z" fill="${fh}"/><path d="${stache}" fill="${fh}"/>`,
-      mustache: `<path d="${stache}" fill="${fh}"/>`,
-    }[c.facialHair];
-    extras.push(L(HX - rx, HY, rx * 2, ry + 60, art));
-  }
-
   // ---------- glasses & hat ----------
   if (c.glasses === 'goggles') {
     // One wide visor with a strap: chunky and readable at small sizes.
@@ -304,9 +320,5 @@ export function generateRig(c: CreatorConfig): DrawnRig {
          <circle cx="${HX}" cy="${T - 34}" r="10" fill="${kd}"/>`;
     parts.hat = L(HX - rx - 40, T - 110, rx * 3 + 60, band - (T - 110) + 60, hat);
   }
-
-  return fillMissing({
-    name: c.name || 'My avatar', width: 1000, height: 1000, parts, extras, skin, ink,
-    blushRest: { none: 0, soft: 0.35, round: 0.55, lines: 0.5 }[c.blush],
-  });
+  return parts;
 }

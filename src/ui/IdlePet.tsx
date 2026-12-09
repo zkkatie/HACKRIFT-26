@@ -13,7 +13,13 @@ const FACE_GRACE_MS = 1500;
 
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function IdlePet({ source, size }: { source: ExpressionSource; size: number }) {
+/**
+ * `talking` (help chat): the pet always plays itself rather than copying your face, and moves its mouth
+ * while it reads a reply aloud.
+ */
+export function IdlePet({ source, size, talking }: { source: ExpressionSource; size: number; talking?: boolean }) {
+  const puppet = talking !== undefined, talkRef = useRef(false);
+  talkRef.current = !!talking;
   const [idleStore] = useState(createExpressionStore);
   const [idle, setIdle] = useState(true);
   const [act, setAct] = useState<{ a: Action; key: number } | null>(null);
@@ -23,7 +29,7 @@ export function IdlePet({ source, size }: { source: ExpressionSource; size: numb
   // Idle = no tracked face for a moment.
   useEffect(() => source.subscribe(f => { if (f.t && f.faceFound) lastFace.current = performance.now(); }), [source]);
   useEffect(() => {
-    const id = setInterval(() => setIdle(performance.now() - lastFace.current > FACE_GRACE_MS), 400);
+    const id = setInterval(() => setIdle(puppet || performance.now() - lastFace.current > FACE_GRACE_MS), 400);
     return () => clearInterval(id);
   }, []);
 
@@ -62,7 +68,12 @@ export function IdlePet({ source, size }: { source: ExpressionSource; size: numb
         gazeX: Math.sin(t * 0.37) * 0.35, gazeY: Math.sin(t * 0.23) * 0.15,
         headYaw: Math.sin(t * 0.3) * 0.06, headRoll: Math.sin(t * 0.5) * 0.03,
       };
-      const cur = action.current;
+      if (talkRef.current) {
+        // Chatting: the mouth opens and closes in syllable-ish beats, with small nods.
+        f.mouthOpen = 0.12 + 0.4 * Math.abs(Math.sin(t * 9) * Math.sin(t * 3.1)); f.smile = 0.55;
+        f.headPitch = Math.sin(t * 2.2) * 0.05; f.gazeX *= 0.3; f.gazeY = 0;
+      }
+      const cur = talkRef.current ? null : action.current;
       if (cur) {
         const k = Math.min(1, (now - cur.at) / LENGTH[cur.a]), env = Math.sin(k * Math.PI);
         if (cur.a === 'wave') { f.waving = true; f.gesture = 'Open_Palm' as Gesture; f.smile = 0.85; f.browUp = 0.3 * env; }
@@ -83,7 +94,7 @@ export function IdlePet({ source, size }: { source: ExpressionSource; size: numb
     <button type="button" className={`idle-pet ${act ? `act-${act.a}` : ''}`}
       onClick={() => play((['giggle', 'hop', 'spin', 'heart'] as Action[])[Math.floor(Math.random() * 4)])}
       aria-label="Your pet. Tap to say hi">
-      <TrackedPet source={idle ? idleStore : source} size={size} />
+      <TrackedPet source={idle || puppet ? idleStore : source} size={size} />
     </button>
   );
 }

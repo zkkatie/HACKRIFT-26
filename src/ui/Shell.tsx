@@ -38,7 +38,8 @@ import {
 } from './icons';
 import './theme.css';
 import { useScrollEffects, useScrollReveal } from './motion';
-import { opensCheckIn } from '../reminder/reminder';
+import { clearLaunchParams, launchAction, type LaunchAction } from '../platform/launch';
+import { InstallBanner, InstallSettings } from '../platform/Install';
 import { useDailyReminder } from '../reminder/reminderStore';
 import { ReminderSettings } from '../reminder/ReminderSettings';
 import { TextSizeRow } from '../a11y/TextSizePicker';
@@ -47,7 +48,6 @@ import { IdlePet } from './IdlePet';
 // Screens most visits never open: downloaded the first time they're shown.
 const CallRoom = lazy(() => import('../call/CallRoom').then(m => ({ default: m.CallRoom })));
 const AvatarStudio = lazy(() => import('../creator/AvatarStudio').then(m => ({ default: m.AvatarStudio })));
-const CharacterEditor = lazy(() => import('../pet3d/CharacterEditor').then(m => ({ default: m.CharacterEditor })));
 const GuidePage = lazy(() => import('../guide/Guide').then(m => ({ default: m.GuidePage })));
 
 type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'me' | 'settings' | 'friends' | 'guide' | 'result';
@@ -77,14 +77,19 @@ const greeting = () => {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+const LAUNCH_SCREEN: Record<LaunchAction, Screen> = { checkin: 'checkin', help: 'reach', friends: 'friends' };
+
 export function Shell({ onDeleted }: { onDeleted: () => void }) {
   // ---- same state and safety routing as the classic App (keep in sync with App.tsx) -------------
   const face = useExpressionStream();
   useSmileChime(face.frames);
   useEffect(() => { initDrawn(); }, []);
-  const [screen, setScreen] = useState<Screen>(() => (opensCheckIn(location.search) ? 'checkin' : 'home')); // ?checkin: from a reminder
+  // Opened from a home-screen shortcut or a reminder (?checkin, ?help, ?friends): start on that screen.
+  const [launch] = useState(() => launchAction(location.search));
+  useEffect(clearLaunchParams, []);
+  const [screen, setScreen] = useState<Screen>(launch ? LAUNCH_SCREEN[launch] : 'home');
   const [entries, setEntries] = useState<CheckInEntry[]>(() => load('entries', []));
-  const [safetyFlag, setSafetyFlag] = useState<SafetyLevel>('ok');
+  const [safetyFlag, setSafetyFlag] = useState<SafetyLevel>(launch === 'help' ? 'crisis' : 'ok'); // "Help now" shortcut = the Help now button
   const trend = useMemo(() => computeTrend(entries), [entries]);
   const level = routeLevel(safetyFlag, trend.status);
   const suggestTalking = level !== 'ok' || trend.status === 'lower';
@@ -114,8 +119,8 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
   // Friends: presence and ringing run app-wide so a call can reach you on any screen.
   const profile = useProfile();
   const friends = useFriends();
-  const [petStyle] = usePetStyle();
   const studio = useStudioConfig();
+  const [petStyle] = usePetStyle();
   const [callRoom, setCallRoom] = useState<string | null>(null);
   const presence = usePresence(profile ? handleOf(profile) : null, studio, friends.map(f => f.handle), room => { setCallRoom(room); navigate('call'); });
   const nickname = (h: string) => friends.find(f => f.handle === h)?.nickname ?? h.split('#')[0];
@@ -250,19 +255,16 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
             onRoom={room => { setCallRoom(room); navigate('call'); }} onGuide={() => navigate('guide')} />
         )}
         {screen === 'guide' && (
-          <Suspense fallback={<p className="ui-muted">Loading…</p>}><GuidePage header={header('Talk it through')} petName={petName} onReach={() => navigate('reach')} onCrisis={l => setSafetyFlag(l)} onFriends={() => navigate('friends')} /></Suspense>
+          <Suspense fallback={<p className="ui-muted">Loading…</p>}><GuidePage header={header('Talk it through')} petName={petName} petVoice={petStyle === 'studio' ? studio.voice ?? 'female' : 'female'} pet={talking => <IdlePet source={face.frames} size={wide ? 210 : 110} talking={talking} />} onReach={() => navigate('reach')} onCrisis={l => setSafetyFlag(l)} onFriends={() => navigate('friends')} /></Suspense>
         )}
 
         {screen === 'me' && (
           <div className="ui-stack">
             {header('Avatar')}
             <LookChooser />
-            {/* 2D: the avatar studio (upload a picture/PSD on top, build an avatar below, Save applies it).
-                3D: the duck, or a 3D character with its own editor. */}
+            {/* The avatar studio: upload a picture/PSD on top, build an avatar below, Save applies it. */}
             <Suspense fallback={<p className="ui-muted">Loading…</p>}>
-              {petStyle === 'me' ? <CharacterEditor source={face.frames} />
-                : petStyle === 'duck' ? <p className="ui-muted lc-foot">The 3D duck copies your face, mouth shapes, winks and arms. Pick a different look above to build your own.</p>
-                : <AvatarStudio source={face.frames} />}
+              <AvatarStudio source={face.frames} />
             </Suspense>
           </div>
         )}
@@ -439,6 +441,8 @@ function HomePage(p: {
         </div>
       </section>
 
+      <InstallBanner />
+
       {/* ---------- Today ---------- */}
       <section className="hs rv" aria-labelledby="today-h">
         <div className="hs-head"><div><p className="hs-eyebrow">Today</p><h2 id="today-h">Your checklist</h2></div><span className="hs-meta">{p.doneCount} of 3 done</span></div>
@@ -587,6 +591,7 @@ function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHist
         </div>
       </section>
       <ReminderSettings />
+      <InstallSettings />
       {privacy}
       <section className="set-group">
         <h2>Demo</h2>
@@ -615,10 +620,10 @@ function SettingsPage({ header, camera, cameraOn, onPractice, onDemo, onDemoHist
   );
 }
 
-/** Pick how your pet looks: Katie's 2D studio avatar, your own drawing, or the 3D duck / 3D character. */
+/** Pick how your pet looks: Katie's 2D studio avatar or your own drawing. */
 function LookChooser() {
   const [style, setStyle] = usePetStyle();
-  const opts: [PetStyle, string][] = [['studio', 'My avatar'], ['drawn', 'My drawing'], ['me', '3D character'], ['duck', '3D duck']];
+  const opts: [PetStyle, string][] = [['studio', 'My avatar'], ['drawn', 'My drawing']];
   return (
     <div className="look-chooser" role="radiogroup" aria-label="How your pet looks">
       {opts.map(([id, label]) => (
@@ -632,5 +637,5 @@ function usePetName() {
   const [style] = usePetStyle();
   const rig = useDrawnRig();
   const studio = useStudioConfig();
-  return style === 'studio' ? studio.name : style === 'drawn' ? rig.name : style === 'duck' ? 'Your duck' : 'Your pet';
+  return style === 'studio' ? studio.name : style === 'drawn' ? rig.name : 'Your pet';
 }

@@ -37,3 +37,19 @@ describe('animal villagers', () => {
     expect(d.extras.length).toBe(0); // no beard on a duck
   });
 });
+
+describe('animal villagers can be dressed up', () => {
+  it('wear hairstyles, glasses and hats from the studio', () => {
+    for (const species of ['horse', 'duck'] as const) {
+      const base = PRESETS.find(p => p.species === species)!;
+      const plain = generateRig(base), styled = generateRig({ ...base, hair: 'bun', glasses: 'round', hat: 'beanie' });
+      expect(styled.parts.hairFront!.url).not.toBe(plain.parts.hairFront!.url);
+      expect(styled.parts.glasses).toBeDefined();
+      expect(styled.parts.hat).toBeDefined();
+    }
+  });
+  it('keeps a voice choice, and old saves default to none', () => {
+    expect(sanitizeCreator({ ...PRESETS[0], voice: "male" })?.voice).toBe('male');
+    expect(sanitizeCreator({ ...PRESETS[2], voice: "robot" as never })?.voice).toBeUndefined();
+  });
+});

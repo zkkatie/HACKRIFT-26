@@ -35,7 +35,8 @@ const EVENT = 'mirrorpet:pet-style';
 
 function getStyle(): PetStyle {
   const s = load<string>(KEY, 'studio'); // new users start with a studio avatar
-  return s === '2d' || s === 'me' || s === 'drawn' || s === 'studio' ? s : 'duck'; // older saves used '3d' for the duck
+  // The 3D duck and 3D character were removed from the avatar page; anyone who picked them gets their studio avatar.
+  return s === '2d' || s === 'drawn' || s === 'studio' ? s : 'studio';
 }
 function subscribe(cb: () => void) {
   window.addEventListener(EVENT, cb);
