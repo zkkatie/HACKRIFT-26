@@ -38,6 +38,7 @@ import {
 } from './icons';
 import './theme.css';
 import { useScrollEffects, useScrollReveal } from './motion';
+import { IdlePet } from './IdlePet';
 
 // Screens most visits never open: downloaded the first time they're shown.
 const CallRoom = lazy(() => import('../call/CallRoom').then(m => ({ default: m.CallRoom })));
@@ -188,7 +189,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
           <HomePage
             wide={wide} petName={petName} dateLabel={dateLabel} greet={greeting()}
             line={petLine({ suggestTalking, checkedInToday, mood: todayEntry?.mood, hour: new Date().getHours() })}
-            pet={<TrackedPet source={face.frames} size={wide ? 360 : 250} />}
+            pet={<IdlePet source={face.frames} size={wide ? 360 : 250} />}
             cues={showingDemo ? <TrackedCues source={face.frames} title="Demo cues" /> : null}
             camera={wide ? null : camera} cameraOn={cameraOn} onCamera={face.start} onHelp={helpNow}
             suggestTalking={suggestTalking} checkedInToday={checkedInToday} mood={todayEntry?.mood}
