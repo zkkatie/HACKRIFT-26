@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FRAME_CALLBACK_GRACE_MS, watchVideoFrames } from './videoFrames';
+import { STALL_MS, FRAME_CALLBACK_GRACE_MS, watchVideoFrames } from './videoFrames';
 
 function decodedVideo() {
   let next: VideoFrameRequestCallback | undefined;
@@ -70,11 +70,15 @@ describe('browsers that never call the frame callback (iPhone Safari)', () => {
     const clock = displayClock();
     const source = decodedVideo();
     const processed: number[] = [];
-    watchVideoFrames(source.video, 30, time => processed.push(time));
-    source.emit(0);
-    vi.advanceTimersByTime(FRAME_CALLBACK_GRACE_MS * 2);
+    const stopA = watchVideoFrames(source.video, 30, time => processed.push(time));
+    // Frames keep arriving: stays on frame callbacks.
+    for (let i = 0; i < 60; i++) { source.emit(i / 30); vi.advanceTimersByTime(33); }
     expect(clock.pending()).toBe(false);
-    expect(processed).toHaveLength(1);
+    expect(processed.length).toBeGreaterThan(50);
+    // Then they stop (iPhone Safari pausing the video): within ~1.5 s it switches to the display clock.
+    vi.advanceTimersByTime(STALL_MS + 600);
+    expect(clock.pending()).toBe(true);
+    stopA();
 
     const quiet = decodedVideo();
     const stop = watchVideoFrames(quiet.video, 30, () => {});
