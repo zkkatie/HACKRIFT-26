@@ -61,7 +61,17 @@ export function CallRoom({ source, cameraStatus }: Props) {
     setPreset(p); saveVoicePreset(p); voice.current?.setPreset(p);
   };
 
+  // Venue wifi drops connections. If the call server link drops mid-call, rejoin by itself
+  // (2 s, 4 s, 8 s...) instead of making the user notice and press Join again.
+  const MAX_RETRIES = 5;
+  const retries = useRef(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const joinRef = useRef<() => void>(() => {});
+  const cancelRetry = () => { if (retryTimer.current) clearTimeout(retryTimer.current); retryTimer.current = null; };
+  useEffect(() => cancelRetry, []);
+
   const join = () => {
+    cancelRetry();
     if (call.current) return;
     testRef.current?.cancel();
     testRef.current = null;
@@ -87,6 +97,14 @@ export function CallRoom({ source, cameraStatus }: Props) {
         }
       },
       onState: (s, d) => {
+        if (s === 'waiting' || s === 'p2p' || s === 'relay') retries.current = 0;
+        if (s === 'error' && d?.startsWith('Signalling disconnected') && retries.current < MAX_RETRIES) {
+          retries.current += 1;
+          const wait = 1000 * 2 ** retries.current;
+          retryTimer.current = setTimeout(() => joinRef.current(), wait);
+          d = `Connection dropped. Reconnecting in ${wait / 1000} s (try ${retries.current} of ${MAX_RETRIES})...`;
+          s = 'connecting';
+        }
         setState(s); setDetail(d);
         if (s === 'waiting' || s === 'ended' || s === 'error') {
           lastRemoteTime.current = -1;
@@ -94,7 +112,8 @@ export function CallRoom({ source, cameraStatus }: Props) {
           setCallMic('Waiting for audio setup'); setAudioPlaying(false);
           if (audio.current) audio.current.srcObject = null;
         }
-        if (s === 'ended' || s === 'error') call.current = null;
+        if (s === 'ended' || s === 'error' || retryTimer.current) call.current = null;
+        if (s === 'ended') { cancelRetry(); retries.current = 0; }
       },
       onMessage: m => {
         if (m.type === 'frame' && m.frame.t > lastRemoteTime.current) {
@@ -137,6 +156,7 @@ export function CallRoom({ source, cameraStatus }: Props) {
     return () => clearInterval(id);
   }, [role, state, JSON.stringify(myLook)]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  joinRef.current = join;
   useEffect(() => () => { call.current?.hangUp(); }, []);
 
   // Voice test: tap to record, tap again to hear it back.
@@ -214,7 +234,10 @@ export function CallRoom({ source, cameraStatus }: Props) {
         <div className="row">
           <span className={`pill ${state}`}>{state}</span>{detail && <span className="muted small">{detail}</span>}
           <button onClick={() => { setMuted(!muted); call.current?.setMuted(!muted); }}>{muted ? 'Unmute' : 'Mute'}</button>
-          <button className="danger" onClick={() => call.current?.hangUp()}>Leave</button>
+          <button className="danger" onClick={() => {
+            cancelRetry(); retries.current = 0;
+            if (call.current) call.current.hangUp(); else { setState('idle'); setDetail(undefined); }
+          }}>Leave</button>
         </div>
       )}
       <div className="row voice-row">
@@ -241,6 +264,7 @@ export function CallRoom({ source, cameraStatus }: Props) {
       </div>
       {voiceNote && <p className="muted small">{voiceNote}</p>}
       {state === 'error' && <p className="error">{detail}</p>}
+      {state === 'connecting' && detail && <p className="muted small" role="status">{detail}</p>}
       <div className="call-stage">
         {role === 'pet' && <OwnPet source={source} shared={shared} connected={connected} />}
         <div>
