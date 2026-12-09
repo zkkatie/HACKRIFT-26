@@ -1,6 +1,7 @@
 // Mirrorpet service worker: makes repeat visits fast and lets the app run with no internet.
 //
-// - Tracking models and wasm (/mediapipe/, ~19 MB) and the voice worklet: cache-first. Downloaded once,
+// - Tracking models and wasm (/mediapipe/, ~19 MB), the speech model and runtime (/models/, /ort/) and the
+//   voice worklet: cache-first. Downloaded once,
 //   then loaded from this device. These files are not renamed when they change, so bump VERSION
 //   whenever a model file is replaced.
 // - Built app files (/assets/, names include a content hash): cache-first.
@@ -62,7 +63,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.includes('/mediapipe/') || url.pathname.includes('/voice/')) {
+  if (['/mediapipe/', '/voice/', '/models/', '/ort/'].some(dir => url.pathname.includes(dir))) {
     event.respondWith(cacheFirst(MODELS, req));
   } else if (shell && url.pathname.includes('/assets/')) {
     event.respondWith(cacheFirst(APP, req));

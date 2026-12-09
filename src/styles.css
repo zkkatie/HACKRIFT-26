@@ -152,3 +152,9 @@ input, select { padding: 8px; border-radius: 10px; border: 1px solid #cfd8d6; fo
   .tl-day { font-size: 20px; }
   .tl-wd { font-size: 16px; }
 }
+/* Voice note in the check-in */
+.voice-note { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 10px; }
+.voice-note p { flex-basis: 100%; margin: 0; }
+.voice-note button.recording { background: #fdecee; border-color: #b3404a; color: #b3404a; }
+.pattern-note { margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; background: #f3f7f6; font-size: 14px; }
+.tl-key.dot { width: 8px; height: 8px; border-radius: 50%; background: #d9822b; }

@@ -1,5 +1,6 @@
 // P3: compare the user to THEIR OWN baseline. Rule-based + explainable on purpose (judges will ask "why").
 import type { CheckInEntry, TrendResult } from '../contracts';
+import { analysePattern } from './patternModel';
 
 export const MIN_BASELINE_DAYS = 5;
 export const RECENT_DAYS = 3;
@@ -56,7 +57,8 @@ export function computeTrend(entries: CheckInEntry[]): TrendResult {
 
   const status = z <= -2 ? 'much-lower' : z <= -1 ? 'lower' : 'steady';
   if (status === 'steady') reasons.splice(0, reasons.length, 'Pretty close to your usual.');
-  return { status, z, reasons, daysOfData: sorted.length };
+  const pattern = analysePattern(sorted, RECENT_DAYS, BASELINE_WINDOW) ?? undefined;
+  return { status, z, reasons, daysOfData: sorted.length, pattern };
 }
 
 /**

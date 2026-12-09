@@ -24,6 +24,23 @@ npm test             # unit tests (baseline + crisis filter)
 - **3D pet:** the "Pet: 3D / 2D" button switches between the 3D duck (`src/pet3d/`) and the 2D pet (`src/pet/`). Same props, so either works on every screen.
 - **Offline-safe:** the face model is in `public/mediapipe`, and `npm install` copies the wasm there. No CDN needed at the venue.
 
+## AI in Mirrorpet (all on the device, nothing uploaded)
+
+| What | Model | Where |
+|---|---|---|
+| Face expressions + head pose | MediaPipe Face Landmarker (neural nets, 52 blendshapes) | `src/face/` |
+| Hand gestures | MediaPipe Gesture Recognizer | `src/face/gestures.ts` |
+| Arms / hand at face | MediaPipe Pose Landmarker (lite) | `src/face/pose.ts` |
+| Voice notes in the check-in | Whisper tiny (speech-to-text) via transformers.js, in a Web Worker | `src/voice/speechToText*` |
+| "Unusual for you" days | Personal anomaly model: learns your own typical level and swing per signal, flags days outside your normal and says which signals | `src/checkin/patternModel.ts` |
+
+Deliberately **not** AI: the crisis filter (plain rules, so someone in danger never depends on a model) and
+emotion labels (the cue detector describes behaviour, never guesses feelings).
+
+**Before the venue:** run `npm run fetch-models` once. It saves the speech model (about 44 MB) into
+`public/models/`, so voice notes work with no internet. Without it, the model downloads from Hugging Face the
+first time someone taps the mic, and the browser keeps it.
+
 ## Stack (and why)
 
 TypeScript + React + Vite in the browser. Node `ws` for signalling.

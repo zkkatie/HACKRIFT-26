@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CheckInEntry, ExpressionFrame, SafetyResult } from '../contracts';
 import { checkText } from '../safety/crisisFilter';
 import { FaceSignalAccumulator } from '../face/wellbeing'; // P1: blink rate, expressiveness, head-down
+import { VoiceNote } from './VoiceNote';
 
 const DURATION_S = 30;
 
@@ -68,7 +69,8 @@ export function CheckIn({ subscribe, onDone }: Props) {
       <Scale label="Mood" value={mood} set={setMood} />
       <Scale label="Energy" value={energy} set={setEnergy} />
       <textarea placeholder="Anything on your mind? (optional)" value={note} onChange={e => setNote(e.target.value)} />
-      {/* TODO(P3): optional voice check-in via Web Speech API -> note */}
+      {/* Voice note: on-device Whisper, not the Web Speech API (Chrome sends that audio to Google's servers). */}
+      <VoiceNote onText={t => setNote(n => (n ? `${n.trim()} ${t}` : t))} />
       <button className="primary" disabled={!mood || !energy} onClick={submit}>Save check-in</button>
     </div>
   );

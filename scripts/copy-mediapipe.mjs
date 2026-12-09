@@ -16,3 +16,14 @@ if (!existsSync(src)) {
 mkdirSync(dest, { recursive: true });
 cpSync(src, dest, { recursive: true });
 console.log('[copy-mediapipe] wasm copied to public/mediapipe/wasm');
+
+// Speech-to-text runtime (ONNX Runtime, used by transformers.js for voice notes): same idea, no CDN.
+const ortSrc = resolve(root, 'node_modules/@huggingface/transformers/dist');
+const ortDest = resolve(root, 'public/ort');
+if (existsSync(ortSrc)) {
+  mkdirSync(ortDest, { recursive: true });
+  for (const f of ['ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm']) {
+    if (existsSync(resolve(ortSrc, f))) cpSync(resolve(ortSrc, f), resolve(ortDest, f));
+  }
+  console.log('[copy-mediapipe] speech runtime copied to public/ort');
+}
