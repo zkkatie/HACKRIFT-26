@@ -7,6 +7,7 @@ import { FaceDebug } from './face/FaceDebug';                      // P1 (?debug
 import { TrackedCues } from './face/CuePanel';
 import { demoClip } from './face/demoClip';
 import { LIGHTING_HINT } from './face/lighting';                   // P1
+import { HIDDEN_VIDEO_STYLE } from './face/videoFrames';
 import { CharacterEditor } from './pet3d/CharacterEditor';
 import { SmileSoundToggle, useSmileChime } from './pet3d/smileChime';          // P1 add-on: custom characters
 import { TrackedPet, PetStyleToggle, clearAvatarCache } from './pet3d/PetView';
@@ -64,7 +65,7 @@ export default function Alter({ onDeleted }: { onDeleted: () => void }) {
       </header>
 
       {/* Hidden video element feeds the tracker. Never displayed, never sent. */}
-      <video ref={face.videoRef} style={{ display: 'none' }} playsInline muted />
+      <video ref={face.videoRef} style={HIDDEN_VIDEO_STYLE} playsInline muted />
 
       <section className="cam-bar">
         <span className={`pill ${face.status}`}>camera: {face.status}</span>

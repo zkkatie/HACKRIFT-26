@@ -7,6 +7,7 @@ import { FaceDebug } from '../face/FaceDebug';
 import { TrackedCues } from '../face/CuePanel';
 import { demoClip } from '../face/demoClip';
 import { LIGHTING_HINT } from '../face/lighting';
+import { HIDDEN_VIDEO_STYLE } from '../face/videoFrames';
 import { SmileSoundToggle, useSmileChime } from '../pet3d/smileChime';
 import { TrackedPet, clearAvatarCache, usePetStyle, type PetStyle } from '../pet3d/PetView';
 import { CheckIn } from '../checkin/CheckIn';
@@ -157,7 +158,7 @@ export function Shell({ onDeleted }: { onDeleted: () => void }) {
   return (
     <div className={`ui ${wide ? 'wide' : ''}`}>
       {/* Hidden video element feeds the tracker. Never displayed, never sent. */}
-      <video ref={face.videoRef} style={{ display: 'none' }} playsInline muted />
+      <video ref={face.videoRef} style={HIDDEN_VIDEO_STYLE} playsInline muted />
 
       {wide ? (
         <header className="tn">
