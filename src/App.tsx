@@ -19,13 +19,20 @@ import { Consent, PrivacySettings } from './safety/Consent';        // P5
 import { giveConsent, hasConsent } from './safety/consentRecord';   // P5
 import { routeLevel } from './safety/routing';                      // P5
 import { load, save } from './storage';
+import { Shell } from './ui/Shell';                                // P2: new responsive UI
+
+// ?classic keeps the original layout reachable while the new UI settles in.
+const CLASSIC = typeof location !== 'undefined' && new URLSearchParams(location.search).has('classic');
 
 type Screen = 'home' | 'checkin' | 'timeline' | 'call' | 'reach' | 'privacy' | 'character';
 
 export function App() {
   const [consented, setConsented] = useState(hasConsent);
-  if (!consented) return <main><Consent onAccept={() => { giveConsent(); setConsented(true); }} /></main>;
-  return <Mirrorpet onDeleted={() => setConsented(false)} />;
+  if (!consented) {
+    const consent = <Consent onAccept={() => { giveConsent(); setConsented(true); }} />;
+    return CLASSIC ? <main>{consent}</main> : <div className="ui"><main className="ui-main">{consent}</main></div>;
+  }
+  return CLASSIC ? <Mirrorpet onDeleted={() => setConsented(false)} /> : <Shell onDeleted={() => setConsented(false)} />;
 }
 
 function Mirrorpet({ onDeleted }: { onDeleted: () => void }) {

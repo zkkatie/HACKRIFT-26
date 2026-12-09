@@ -1,6 +1,7 @@
 // Character options for the Mii-style avatars, plus presets. No three.js here, so the editor UI
 // stays light; the 3D build lives in avatar.ts.
 import { load, save } from '../storage';
+import { sanitizeCreator, type CreatorConfig } from '../creator/creatorConfig';
 
 export type HairStyle = 'curly' | 'bun' | 'short' | 'long' | 'none';
 export type FacialHair = 'none' | 'stubble' | 'goatee' | 'beard';
@@ -54,12 +55,16 @@ export const loadAvatar = (): AvatarConfig => ({ ...PRESETS[0], ...load<Partial<
 export const saveAvatar = (a: AvatarConfig) => save(KEY, a);
 
 /** What a pet looks like. Sent over calls so the other side sees your character. */
-export type PetLook = { kind: 'duck' } | { kind: 'avatar'; avatar: AvatarConfig };
+export type PetLook = { kind: 'duck' } | { kind: 'avatar'; avatar: AvatarConfig }
+  // Layered hand-drawn character (src/drawn). Images stay on-device, so the other side of a call sees the built-in drawing.
+  // A studio avatar travels as its settings (creator), so the other side can draw it too.
+  | { kind: 'drawn'; creator?: CreatorConfig };
 
 /** Accept only well-formed configs from the other side of a call. */
 export function sanitizeLook(x: unknown): PetLook | null {
   const l = x as PetLook;
   if (l?.kind === 'duck') return { kind: 'duck' };
+  if (l?.kind === 'drawn') { const creator = sanitizeCreator(l.creator); return creator ? { kind: 'drawn', creator } : { kind: 'drawn' }; }
   if (l?.kind !== 'avatar' || !l.avatar || typeof l.avatar !== 'object' || Array.isArray(l.avatar)) return null;
   const a = l.avatar, hex = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
   const pick = <T extends string>(v: unknown, opts: { id: T }[], d: T) => (opts.some(o => o.id === v) ? (v as T) : d);

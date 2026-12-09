@@ -1,12 +1,17 @@
 // Picks the 2D pet (P2's Pet.tsx), the 3D duck, or your custom character. Same props either way.
 // The choice is saved on-device and shared across every screen (home, check-in, call).
-import { Component, lazy, Suspense, useSyncExternalStore, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { ExpressionFrame, Gesture } from '../contracts';
 import { useExpressionFrame, type ExpressionSource } from '../face/expressionStore';
 import { Pet } from '../pet/Pet';
 import { load, save } from '../storage';
 import { exaggerate } from './exaggerate';
 import { loadAvatar, saveAvatar, type AvatarConfig, type PetLook } from './avatarConfig';
+import { DrawnView } from '../drawn/DrawnView';
+import { useDrawnRig } from '../drawn/drawnStore';
+import { PLACEHOLDER_RIG } from '../drawn/placeholder';
+import { generateRig } from '../creator/generate';
+import { useStudioConfig, useStudioRig } from '../creator/creatorStore';
 
 const Pet3D = lazy(() => import('./Pet3D')); // three.js only downloads if 3D is used
 
@@ -23,13 +28,14 @@ class Pet3DBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   }
 }
 
-export type PetStyle = '2d' | 'duck' | 'me';
+// 'studio' = avatar made in the studio; 'drawn' = the user's own uploaded PNG/PSD. Kept separate.
+export type PetStyle = '2d' | 'duck' | 'me' | 'drawn' | 'studio';
 const KEY = 'pet-style';
 const EVENT = 'mirrorpet:pet-style';
 
 function getStyle(): PetStyle {
-  const s = load<string>(KEY, 'duck');
-  return s === '2d' || s === 'me' ? s : 'duck'; // older saves used '3d' for the duck
+  const s = load<string>(KEY, 'studio'); // new users start with a studio avatar
+  return s === '2d' || s === 'me' || s === 'drawn' || s === 'studio' ? s : 'duck'; // older saves used '3d' for the duck
 }
 function subscribe(cb: () => void) {
   window.addEventListener(EVENT, cb);
@@ -59,7 +65,10 @@ export function useAvatar(): [AvatarConfig, (a: AvatarConfig) => void] {
 export function useMyLook(): PetLook | null {
   const [style] = usePetStyle();
   const [avatar] = useAvatar();
+  const studio = useStudioConfig();
   if (style === 'me') return { kind: 'avatar', avatar };
+  if (style === 'studio') return { kind: 'drawn', creator: studio };
+  if (style === 'drawn') return { kind: 'drawn' };
   if (style === 'duck') return { kind: 'duck' };
   return null;
 }
@@ -85,8 +94,19 @@ export function PetView({ look, frame, lastTracked, ...rest }: Props) {
   const props = { ...rest, frame: exaggerate(display) };
   const shown = look === undefined ? myLook : look;
   const g = props.frame.gesture;
+  const [style] = usePetStyle();
+  const myDrawing = useDrawnRig();
+  const myStudio = useStudioRig();
+  const remoteCreator = shown?.kind === 'drawn' && look !== undefined ? shown.creator : undefined;
+  const remoteKey = remoteCreator ? JSON.stringify(remoteCreator) : '';
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const remoteRig = useMemo(() => (remoteCreator ? generateRig(remoteCreator) : PLACEHOLDER_RIG), [remoteKey]);
   const pet = shown === null
     ? <Pet {...props} />
+    : shown.kind === 'drawn'
+    // Mine: my drawing. Someone else's: their studio avatar (sent as settings), or the built-in drawing for an
+    // imported picture (their images never leave their device).
+    ? <DrawnView {...props} rig={look === undefined ? (style === 'studio' ? myStudio : myDrawing) : remoteRig} />
     : <Pet3DBoundary fallback={<Pet {...props} />}>
         <Suspense fallback={<Pet {...props} />}><Pet3D {...props} look={shown} paused={!!heldPose} /></Suspense>
       </Pet3DBoundary>;
@@ -113,6 +133,8 @@ export function PetStyleToggle() {
     <select value={style} onChange={e => setStyle(e.target.value as PetStyle)} aria-label="Pet style">
       <option value="duck">Pet: Duck</option>
       <option value="me">Pet: My character</option>
+      <option value="studio">Pet: My avatar</option>
+      <option value="drawn">Pet: My drawing</option>
       <option value="2d">Pet: 2D</option>
     </select>
   );
