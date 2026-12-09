@@ -2,7 +2,7 @@
 // Same props as P2's Pet, so it can be dropped in anywhere the pet is shown (home, check-in, calls).
 import { useEffect, useId, useState } from 'react';
 import type { ExpressionFrame } from '../contracts';
-import type { DrawnLayer, DrawnRig } from './types';
+import type { DrawnLayer, DrawnRig, Part } from './types';
 import { angryAlpha, armAngle, blushAlpha, bodyMotion, brow, center, lid, mouthCurve, mouthScaleX, mouthScaleY, pupilOffset, tearsAlpha, type ExpressionOverride } from './rigMath';
 
 interface Props {
@@ -37,13 +37,22 @@ function useClock(fps = 30, enabled = true) {
 const Img = ({ l, ...rest }: { l: DrawnLayer } & React.SVGProps<SVGImageElement>) =>
   <image href={l.url} x={l.x} y={l.y} width={l.w} height={l.h} preserveAspectRatio="none" {...rest} />;
 
+// Layers that only show sometimes (an angry mark, tears, an open mouth) must not move the framing,
+// or the character sits off-centre. Frame on what is always visible.
+const SOMETIMES: Part[] = ['blush', 'angry', 'tears', 'smile', 'frown', 'mouth', 'mouthOpen'];
+
 export function bounds(rig: DrawnRig) {
-  const all = [...Object.values(rig.parts), ...rig.extras].filter(Boolean) as DrawnLayer[];
+  const steady = (Object.entries(rig.parts) as [Part, DrawnLayer | undefined][]).filter(([k]) => !SOMETIMES.includes(k)).map(([, l]) => l);
+  const all = [...steady, ...rig.extras].filter(Boolean) as DrawnLayer[];
   if (!all.length) return { x: 0, y: 0, w: rig.width, h: rig.height };
   const x0 = Math.min(...all.map(l => l.x)), y0 = Math.min(...all.map(l => l.y));
   const x1 = Math.max(...all.map(l => l.x + l.w)), y1 = Math.max(...all.map(l => l.y + l.h));
-  const w = x1 - x0, h = y1 - y0, side = Math.max(w, h) * 1.12; // square, room for arm swing
-  return { x: x0 + w / 2 - side / 2, y: y0 + h / 2 - side / 2, w: side, h: side };
+  // Centre on the body (the character's middle), not on the box around everything: a stray layer or a
+  // longer arm on one side would otherwise push the character off-centre. Still sized to fit it all.
+  const body = rig.parts.body;
+  const cx = body ? body.x + body.w / 2 : (x0 + x1) / 2;
+  const w = 2 * Math.max(cx - x0, x1 - cx), h = y1 - y0, side = Math.max(w, h) * 1.12; // square, room for arm swing
+  return { x: cx - side / 2, y: y0 + h / 2 - side / 2, w: side, h: side };
 }
 
 export function DrawnPet({ rig, frame: f, size = 280, showPresence = true, still = false, crop, override }: Props) {

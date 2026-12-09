@@ -14,3 +14,22 @@ describe('DrawnPet eye masks', () => {
     expect(html).toContain(`x="${r.x - r.w}"`);
   });
 });
+
+import { bounds } from './DrawnPet';
+describe('framing', () => {
+  it('keeps the character centred when a sometimes-visible layer (angry mark) sits off to one side', () => {
+    const L = (x: number, y: number, w: number, h: number) => ({ url: '', x, y, w, h });
+    const rig = { ...PLACEHOLDER_RIG, extras: [], parts: { body: L(300, 200, 400, 600), angry: L(900, 100, 80, 80), tears: L(0, 400, 40, 80) } };
+    const b = bounds(rig);
+    expect(b.x + b.w / 2).toBeCloseTo(500); // body centre
+  });
+});
+describe('framing on the body', () => {
+  it('centres on the body even with an extra layer off to one side, and still fits it', () => {
+    const L = (x: number, y: number, w: number, h: number) => ({ url: '', x, y, w, h });
+    const rig = { ...PLACEHOLDER_RIG, extras: [L(760, 300, 100, 100)], parts: { body: L(300, 200, 400, 600) } };
+    const b = bounds(rig);
+    expect(b.x + b.w / 2).toBeCloseTo(500);
+    expect(b.x + b.w).toBeGreaterThanOrEqual(860);
+  });
+});
