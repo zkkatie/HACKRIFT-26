@@ -142,9 +142,30 @@ async function turn(env) {
   } catch { return json({ error: 'turn-failed' }, 502); }
 }
 
+// Speech model for "Say it instead" (Whisper, ~41 MB, read-only). Hugging Face refuses downloads made by
+// pages on *.workers.dev, so the app asks this site for /models/... and the worker fetches the file from
+// Hugging Face itself. Only this one model is served; nothing about the user is sent anywhere.
+const SPEECH_MODEL = 'onnx-community/whisper-tiny.en/';
+async function speechModel(url) {
+  const file = url.pathname.slice('/models/'.length);
+  if (!file.startsWith(SPEECH_MODEL) || file.includes('..')) return new Response('Not found', { status: 404 });
+  const upstream = await fetch(`https://huggingface.co/${SPEECH_MODEL}resolve/main/${file.slice(SPEECH_MODEL.length)}`, {
+    cf: { cacheEverything: true, cacheTtl: 30 * 86400 },
+  });
+  if (!upstream.ok) return new Response('Not found', { status: upstream.status === 404 ? 404 : 502 });
+  const headers = new Headers({
+    'content-type': file.endsWith('.json') ? 'application/json' : 'application/octet-stream',
+    'cache-control': 'public, max-age=2592000',
+  });
+  const size = upstream.headers.get('content-length');
+  if (size) headers.set('content-length', size); // lets the app show download progress
+  return new Response(upstream.body, { headers });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith('/models/') && req.method === 'GET') return speechModel(url);
     if (url.pathname === '/signal') {
       if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
       return env.HUB.get(env.HUB.idFromName('global')).fetch(req);

@@ -18,9 +18,10 @@ if (env.backends.onnx.wasm) {
   env.backends.onnx.wasm.wasmPaths = import.meta.env.DEV ? `${base}node_modules/@huggingface/transformers/dist/` : `${base}ort/`;
 }
 
-// Our own copy of the model is optional (public/models is not deployed). Without it, the dev server and
-// Cloudflare answer with the app's page and status 200 instead of a 404, and Whisper would try to read that
-// page as its settings and hang. So only use the local copy when it really is there.
+// /models/ on our own site: on Cloudflare the worker serves it (Hugging Face blocks downloads from
+// *.workers.dev pages); in dev only if `npm run fetch-models` was run. Where it's missing, the server answers
+// with the app's page and status 200 instead of a 404, and Whisper would try to read that page as its
+// settings and hang. So only use it when it really is there; otherwise download from Hugging Face.
 const hasLocalModel = () => fetch(`${env.localModelPath}${MODEL}/config.json`)
   .then(r => r.ok && (r.headers.get('content-type') ?? '').includes('json'))
   .catch(() => false);
