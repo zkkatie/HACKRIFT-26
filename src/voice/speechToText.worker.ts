@@ -25,8 +25,21 @@ const hasLocalModel = () => fetch(`${env.localModelPath}${MODEL}/config.json`)
   .then(r => r.ok && (r.headers.get('content-type') ?? '').includes('json'))
   .catch(() => false);
 
+// Whisper keeps every file it loaded in its own browser cache, and always looks up the local path there
+// first. Browsers that tried before the check above saved the app's page as the model's settings and
+// would fail forever, so delete any saved web page before loading.
+const WHISPER_CACHE = 'transformers-cache'; // fixed name in @huggingface/transformers v3
+async function dropSavedPages() {
+  if (typeof caches === 'undefined' || !(await caches.has(WHISPER_CACHE))) return;
+  const cache = await caches.open(WHISPER_CACHE);
+  for (const req of await cache.keys()) {
+    const res = await cache.match(req);
+    if ((res?.headers.get('content-type') ?? '').includes('text/html')) await cache.delete(req);
+  }
+}
+
 let asr: Promise<Asr> | null = null;
-const load = () => (asr ??= hasLocalModel().then(local => {
+const load = () => (asr ??= Promise.all([hasLocalModel(), dropSavedPages().catch(() => {})]).then(([local]) => {
   env.allowLocalModels = local;
   return makePipeline('automatic-speech-recognition', MODEL, {
     dtype: 'q8',

@@ -8,7 +8,8 @@
 // - Pages: network-first, falling back to the cached copy when offline (production build only).
 // Nothing here sends data anywhere; it only keeps copies of the app's own files.
 // v2: drops copies of the app's page that v1 saved in place of missing speech model files.
-const VERSION = 'v2';
+// v3: drops app code that matched "/voice/" by accident (src/voice/ in dev) and was frozen at an old version.
+const VERSION = 'v3';
 const MODELS = `mirrorpet-models-${VERSION}`;
 const APP = `mirrorpet-app-${VERSION}`;
 const shell = new URL(self.location.href).searchParams.get('shell') === '1';
@@ -76,7 +77,10 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (['/mediapipe/', '/voice/', '/models/', '/ort/'].some(dir => url.pathname.includes(dir))) {
+  // Only these top-level folders. Matching anywhere in the path also caught the app's own code in
+  // dev (/src/voice/...), which then never updated.
+  const base = new URL(self.registration.scope).pathname;
+  if (['mediapipe/', 'voice/', 'models/', 'ort/'].some(dir => url.pathname.startsWith(base + dir))) {
     event.respondWith(cacheFirst(MODELS, req));
   } else if (shell && url.pathname.includes('/assets/')) {
     event.respondWith(cacheFirst(APP, req));
