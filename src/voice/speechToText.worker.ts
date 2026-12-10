@@ -18,14 +18,24 @@ if (env.backends.onnx.wasm) {
   env.backends.onnx.wasm.wasmPaths = import.meta.env.DEV ? `${base}node_modules/@huggingface/transformers/dist/` : `${base}ort/`;
 }
 
+// Our own copy of the model is optional (public/models is not deployed). Without it, the dev server and
+// Cloudflare answer with the app's page and status 200 instead of a 404, and Whisper would try to read that
+// page as its settings and hang. So only use the local copy when it really is there.
+const hasLocalModel = () => fetch(`${env.localModelPath}${MODEL}/config.json`)
+  .then(r => r.ok && (r.headers.get('content-type') ?? '').includes('json'))
+  .catch(() => false);
+
 let asr: Promise<Asr> | null = null;
-const load = () => (asr ??= makePipeline('automatic-speech-recognition', MODEL, {
-  dtype: 'q8',
-  device: 'wasm',
-  progress_callback: (p: { status: string; progress?: number; file?: string }) => {
-    if (p.status === 'progress' && p.file?.endsWith('.onnx')) self.postMessage({ type: 'progress', file: p.file, progress: p.progress ?? 0 });
-  },
-}));
+const load = () => (asr ??= hasLocalModel().then(local => {
+  env.allowLocalModels = local;
+  return makePipeline('automatic-speech-recognition', MODEL, {
+    dtype: 'q8',
+    device: 'wasm',
+    progress_callback: (p: { status: string; progress?: number; file?: string }) => {
+      if (p.status === 'progress' && p.file?.endsWith('.onnx')) self.postMessage({ type: 'progress', file: p.file, progress: p.progress ?? 0 });
+    },
+  });
+}).catch(e => { asr = null; throw e; })); // a failed download can be retried with the next tap
 
 self.onmessage = async (e: MessageEvent<{ type: 'load' } | { type: 'transcribe'; id: number; audio: Float32Array }>) => {
   const m = e.data;

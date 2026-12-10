@@ -9,6 +9,8 @@ const searchPort = process.env.SEARCH_PORT ?? '8788';
 
 export default defineConfig({
   plugins: [react(), ...(https ? [basicSsl()] : [])],
+  // Prepared up front: otherwise the first "Say it instead" tap makes the dev server reload the page.
+  optimizeDeps: { include: ['@huggingface/transformers'] },
   server: {
     port: 5173,
     // Same-origin signalling: the browser connects to /signal, Vite forwards to the Node server.

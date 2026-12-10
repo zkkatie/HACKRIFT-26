@@ -7,7 +7,8 @@
 // - Built app files (/assets/, names include a content hash): cache-first.
 // - Pages: network-first, falling back to the cached copy when offline (production build only).
 // Nothing here sends data anywhere; it only keeps copies of the app's own files.
-const VERSION = 'v1';
+// v2: drops copies of the app's page that v1 saved in place of missing speech model files.
+const VERSION = 'v2';
 const MODELS = `mirrorpet-models-${VERSION}`;
 const APP = `mirrorpet-app-${VERSION}`;
 const shell = new URL(self.location.href).searchParams.get('shell') === '1';
@@ -43,7 +44,9 @@ async function cacheFirst(cacheName, request) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const res = await fetch(request);
-  if (res.ok && res.status === 200) cache.put(request, res.clone());
+  // A missing model file comes back as the app's page (single-page fallback): never keep that as a model.
+  const isPage = (res.headers.get('content-type') ?? '').includes('text/html');
+  if (res.ok && res.status === 200 && !isPage) cache.put(request, res.clone());
   return res;
 }
 
