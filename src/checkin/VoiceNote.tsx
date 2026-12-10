@@ -3,6 +3,7 @@
 // filter checks it exactly like typed text.
 import { useEffect, useRef, useState } from 'react';
 import { cleanTranscript, loadSpeechModel, MAX_NOTE_SECONDS, recordNote, transcribe, type NoteRecording } from '../voice/speechToText';
+import { voiceNoteHelp, type VoiceNoteFailure } from './voiceNoteHelp';
 
 type Phase = { k: 'idle' } | { k: 'loading'; pct: number } | { k: 'recording'; secs: number; level: number }
   | { k: 'writing' } | { k: 'error'; msg: string };
@@ -28,10 +29,12 @@ export function VoiceNote({ onText }: { onText: (text: string) => void }) {
 
   const start = async () => {
     if (rec.current) { finish(); return; }
+    let stage: VoiceNoteFailure = 'model';
     try {
       setPhase({ k: 'loading', pct: 0 });
       // Load the model first so the recording isn't waiting on a download.
       await loadSpeechModel(pct => setPhase({ k: 'loading', pct }));
+      stage = 'mic';
       rec.current = await recordNote(
         (level, secs) => setPhase({ k: 'recording', secs, level }),
         () => { finish(); },
@@ -39,8 +42,9 @@ export function VoiceNote({ onText }: { onText: (text: string) => void }) {
       setPhase({ k: 'recording', secs: 0, level: 0 });
     } catch (e) {
       rec.current = null;
-      const denied = (e as Error)?.name === 'NotAllowedError';
-      setPhase({ k: 'error', msg: denied ? 'Microphone permission was denied.' : 'Voice notes are unavailable here. You can type instead.' });
+      console.warn(`[voice note] ${stage} failed`, e);
+      const secure = window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
+      setPhase({ k: 'error', msg: voiceNoteHelp(stage, e, secure) });
     }
   };
 
